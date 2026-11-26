@@ -1,0 +1,319 @@
+//! The Tauri shell. It only translates UI calls into the core crates: no study logic lives
+//! here, so the same crates can sit behind a different UI later.
+//!
+//! Database work runs on Tauri's blocking thread pool behind one lock, so the webview never
+//! waits on disk.
+
+mod crash;
+mod media_protocol;
+
+use std::sync::{Arc, Mutex};
+
+use chrono::{Duration, Local, TimeZone};
+use serde::Serialize;
+use study_core::{Card, Deck, DeckSettings, Fields, Millis, Note, NoteType, Rating, Schedule};
+use study_storage::{
+    Collection, DayWindow, DeckSummary, ImportReport, MediaInfo, StorageError, StudyCard,
+};
+use tauri::{Manager, State};
+
+/// The study day rolls over at 4 AM local time, like Anki, so a late-night session counts
+/// as the same day.
+const DAY_START_HOUR: u32 = 4;
+const CRASH_SETTING: &str = "crash_reports";
+
+struct AppState {
+    col: Arc<Mutex<Collection>>,
+}
+
+type CmdResult<T> = Result<T, String>;
+
+fn now_ms() -> Millis {
+    chrono::Utc::now().timestamp_millis()
+}
+
+fn day_window() -> DayWindow {
+    let now = Local::now();
+    let today = now.date_naive();
+    let start_at = |d: chrono::NaiveDate| {
+        let naive = d.and_hms_opt(DAY_START_HOUR, 0, 0).expect("valid time");
+        Local
+            .from_local_datetime(&naive)
+            .earliest()
+            .unwrap_or_else(|| Local.from_utc_datetime(&naive))
+    };
+    let mut start = start_at(today);
+    if now < start {
+        start = start_at(today - Duration::days(1));
+    }
+    let end = start_at(start.date_naive() + Duration::days(1));
+    DayWindow {
+        now: now.timestamp_millis(),
+        day_start: start.timestamp_millis(),
+        day_end: end.timestamp_millis(),
+    }
+}
+
+/// Run `f` against the collection off the async runtime.
+async fn with_col<T, F>(state: &State<'_, AppState>, f: F) -> CmdResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&mut Collection) -> Result<T, StorageError> + Send + 'static,
+{
+    let col = state.col.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = col.lock().unwrap_or_else(|p| p.into_inner());
+        f(&mut guard).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct AppInfo {
+    version: String,
+    collection_dir: String,
+    /// `None` until the user has answered the first-launch question.
+    crash_reports: Option<bool>,
+}
+
+#[tauri::command]
+async fn app_info(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<AppInfo> {
+    let version = app.package_info().version.to_string();
+    with_col(&state, move |c| {
+        Ok(AppInfo {
+            version,
+            collection_dir: c.dir().display().to_string(),
+            crash_reports: c.setting(CRASH_SETTING)?.map(|v| v == "on"),
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_crash_reports(enabled: bool, state: State<'_, AppState>) -> CmdResult<()> {
+    crash::set_enabled(enabled);
+    with_col(&state, move |c| {
+        c.set_setting(CRASH_SETTING, if enabled { "on" } else { "off" })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn list_decks(state: State<'_, AppState>) -> CmdResult<Vec<DeckSummary>> {
+    with_col(&state, |c| c.deck_summaries(day_window())).await
+}
+
+#[tauri::command]
+async fn create_deck(name: String, state: State<'_, AppState>) -> CmdResult<Deck> {
+    with_col(&state, move |c| c.create_deck(&name, now_ms())).await
+}
+
+#[tauri::command]
+async fn update_deck(
+    id: String,
+    name: String,
+    description: String,
+    settings: DeckSettings,
+    state: State<'_, AppState>,
+) -> CmdResult<Deck> {
+    with_col(&state, move |c| {
+        c.update_deck(&id, &name, &description, settings, now_ms())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_deck(id: String, state: State<'_, AppState>) -> CmdResult<()> {
+    with_col(&state, move |c| c.delete_deck(&id, now_ms())).await
+}
+
+#[tauri::command]
+async fn note_types(state: State<'_, AppState>) -> CmdResult<Vec<NoteType>> {
+    with_col(&state, |c| c.note_types()).await
+}
+
+#[tauri::command]
+async fn list_notes(deck_id: String, state: State<'_, AppState>) -> CmdResult<Vec<Note>> {
+    with_col(&state, move |c| c.notes_in_deck(&deck_id)).await
+}
+
+#[tauri::command]
+async fn search_notes(query: String, state: State<'_, AppState>) -> CmdResult<Vec<Note>> {
+    with_col(&state, move |c| c.search_notes(&query, 200)).await
+}
+
+#[tauri::command]
+async fn add_note(
+    deck_id: String,
+    note_type_id: String,
+    fields: Fields,
+    tags: Vec<String>,
+    state: State<'_, AppState>,
+) -> CmdResult<Note> {
+    with_col(&state, move |c| {
+        c.add_note(&deck_id, &note_type_id, fields, tags, None, now_ms())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn update_note(
+    id: String,
+    fields: Fields,
+    tags: Vec<String>,
+    state: State<'_, AppState>,
+) -> CmdResult<Note> {
+    with_col(&state, move |c| c.update_note(&id, fields, tags, now_ms())).await
+}
+
+#[tauri::command]
+async fn delete_note(id: String, state: State<'_, AppState>) -> CmdResult<()> {
+    with_col(&state, move |c| c.delete_note(&id, now_ms())).await
+}
+
+#[tauri::command]
+async fn note_cards(note_id: String, state: State<'_, AppState>) -> CmdResult<Vec<Card>> {
+    with_col(&state, move |c| c.cards_of_note(&note_id)).await
+}
+
+/// Takes the file as the raw request body (no JSON encoding of large files). The original
+/// file name comes URL-encoded in the `x-file-name` header.
+#[tauri::command]
+async fn add_media(
+    request: tauri::ipc::Request<'_>,
+    state: State<'_, AppState>,
+) -> CmdResult<MediaInfo> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the file as raw bytes".into());
+    };
+    let bytes = bytes.clone();
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(percent_decode);
+    with_col(&state, move |c| {
+        c.add_media(&bytes, name.as_deref(), now_ms())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn next_card(
+    deck_id: Option<String>,
+    state: State<'_, AppState>,
+) -> CmdResult<Option<StudyCard>> {
+    with_col(&state, move |c| {
+        c.next_card(deck_id.as_deref(), day_window())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn answer_card(
+    card_id: String,
+    rating: Rating,
+    elapsed_ms: Millis,
+    state: State<'_, AppState>,
+) -> CmdResult<Schedule> {
+    with_col(&state, move |c| {
+        c.answer_card(&card_id, rating, now_ms(), elapsed_ms)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn import_prototype_deck(
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<ImportReport> {
+    with_col(&state, move |c| {
+        c.import_prototype_deck(std::path::Path::new(&path), now_ms())
+    })
+    .await
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        if let (b'%', Some(v)) = (b[i], hex) {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("media", media_protocol::handle)
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let col = Collection::open(&data_dir.join("collection"))?;
+            let crash_on = col.setting(CRASH_SETTING)?.as_deref() == Some("on");
+            crash::install(
+                app.path().app_log_dir()?.join("crash-reports"),
+                app.package_info().version.to_string(),
+                crash_on,
+            );
+            app.manage(media_protocol::MediaState(col.media_store()));
+            app.manage(AppState {
+                col: Arc::new(Mutex::new(col)),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            set_crash_reports,
+            list_decks,
+            create_deck,
+            update_deck,
+            delete_deck,
+            note_types,
+            list_notes,
+            search_notes,
+            add_note,
+            update_note,
+            delete_note,
+            note_cards,
+            add_media,
+            next_card,
+            answer_card,
+            import_prototype_deck,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_file_names() {
+        assert_eq!(percent_decode("caf%C3%A9%20menu.png"), "café menu.png");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("a%2"), "a%2");
+    }
+
+    #[test]
+    fn day_window_contains_now() {
+        let w = day_window();
+        assert!(w.day_start <= w.now && w.now < w.day_end);
+        let len = w.day_end - w.day_start;
+        // 23 to 25 hours, allowing for daylight saving changes.
+        assert!((23 * 3_600_000..=25 * 3_600_000).contains(&len));
+    }
+}

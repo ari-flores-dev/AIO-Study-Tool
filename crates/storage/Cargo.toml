@@ -1,0 +1,18 @@
+[package]
+name = "study-storage"
+description = "The collection on disk: SQLite database, migrations and content-addressed media."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+study-core.workspace = true
+study-srs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rusqlite.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
