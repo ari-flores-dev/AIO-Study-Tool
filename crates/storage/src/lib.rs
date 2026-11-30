@@ -788,7 +788,7 @@ impl Collection {
             "SELECT {NOTE_COLS}, c.id, c.template_ord FROM notes n
              JOIN cards c ON c.note_id = n.id AND c.deleted_at IS NULL
              WHERE n.deck_id = ?1 AND n.deleted_at IS NULL
-             ORDER BY n.id, c.template_ord"
+             ORDER BY n.created_at, n.rowid, c.template_ord"
         ))?;
         let rows = stmt.query_map([deck_id], |r| {
             let note = note_from_row(r)?;
