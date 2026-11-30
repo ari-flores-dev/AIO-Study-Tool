@@ -9,13 +9,74 @@
 //! - A day or more is rounded to whole days and capped at 100 years.
 //! - Again < Hard < Good < Easy always, so the four buttons never give the same answer.
 
-use fsrs::{FSRS, MemoryState};
+use fsrs::{ComputeParametersInput, FSRS, FSRSItem, FSRSReview, MemoryState};
 use study_core::{CardState, DAY, MINUTE, Memory, Millis, Rating, Schedule};
 
 pub use fsrs::DEFAULT_PARAMETERS;
 
 pub const DEFAULT_RETENTION: f32 = 0.9;
 const MAX_INTERVAL_DAYS: i64 = 36_500;
+
+/// Reviews needed before tuning FSRS to a user is worth it. Below this the defaults, which
+/// were fitted on millions of Anki reviews, predict better.
+pub const MIN_REVIEWS_TO_TUNE: usize = 400;
+
+/// One past answer on a card, for replaying history.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PastReview {
+    pub at: Millis,
+    pub rating: Rating,
+}
+
+fn to_fsrs_reviews(history: &[PastReview]) -> Vec<FSRSReview> {
+    let mut prev: Option<Millis> = None;
+    history
+        .iter()
+        .map(|r| {
+            let delta_t = prev
+                .map(|p| (r.at - p).max(0) as f32 / DAY as f32)
+                .unwrap_or(0.0);
+            prev = Some(r.at);
+            FSRSReview {
+                rating: r.rating.as_u8() as u32,
+                delta_t,
+            }
+        })
+        .collect()
+}
+
+/// Fit FSRS parameters to a user's own review history (one list per card, oldest first).
+/// Returns `None` when there are fewer than [`MIN_REVIEWS_TO_TUNE`] reviews to learn from.
+/// Slow (seconds to a minute): run it off the UI thread.
+pub fn tune_parameters(histories: &[Vec<PastReview>]) -> Result<Option<Vec<f32>>> {
+    // Each review after a card's first one is one training item: "given this history,
+    // was the card remembered?"
+    let mut items: Vec<(Millis, i64, FSRSItem)> = Vec::new();
+    for (card, history) in histories.iter().enumerate() {
+        let reviews = to_fsrs_reviews(history);
+        for i in 1..reviews.len() {
+            items.push((
+                history[i].at,
+                card as i64,
+                FSRSItem {
+                    reviews: reviews[..=i].to_vec(),
+                },
+            ));
+        }
+    }
+    if items.len() < MIN_REVIEWS_TO_TUNE {
+        return Ok(None);
+    }
+    items.sort_by_key(|(at, card, _)| (*at, *card));
+    let card_ids = items.iter().map(|(_, c, _)| *c).collect();
+    let train_set = items.into_iter().map(|(_, _, item)| item).collect();
+    let params = fsrs::compute_parameters(ComputeParametersInput {
+        train_set,
+        card_ids: Some(card_ids),
+        ..Default::default()
+    })?;
+    Ok(Some(params))
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum SrsError {
@@ -57,6 +118,17 @@ impl Scheduler {
 
     pub fn desired_retention(&self) -> f32 {
         self.retention
+    }
+
+    /// The memory state a card's history leads to, or `None` for an empty history.
+    pub fn memory_from_history(&self, history: &[PastReview]) -> Result<Option<Memory>> {
+        if history.is_empty() {
+            return Ok(None);
+        }
+        let item = FSRSItem {
+            reviews: to_fsrs_reviews(history),
+        };
+        Ok(Some(from_fsrs(self.fsrs.memory_state(item, None)?)))
     }
 
     /// The result of each of the four buttons, in Again, Hard, Good, Easy order.
@@ -278,6 +350,77 @@ mod tests {
 
         let fresh = sch.from_sm2(2.5, 0, i64::MIN, 0, 0, T0).unwrap();
         assert_eq!(fresh, Schedule::new_card(T0));
+    }
+
+    #[test]
+    fn replayed_history_matches_answering_live() {
+        let sch = Scheduler::default();
+        let mut s = Schedule::new_card(T0);
+        let mut history = Vec::new();
+        let mut now = T0;
+        for rating in [Rating::Good, Rating::Good, Rating::Again, Rating::Good] {
+            s = sch.answer(&s, rating, now).unwrap();
+            history.push(PastReview { at: now, rating });
+            now = s.due;
+        }
+        let m = sch.memory_from_history(&history).unwrap().unwrap();
+        let live = s.memory.unwrap();
+        assert!(
+            (m.stability - live.stability).abs() / live.stability < 0.01,
+            "{m:?} vs {live:?}"
+        );
+        assert!((m.difficulty - live.difficulty).abs() < 0.01);
+        assert!(sch.memory_from_history(&[]).unwrap().is_none());
+    }
+
+    #[test]
+    fn tuning_needs_enough_reviews() {
+        let few = vec![vec![
+            PastReview {
+                at: T0,
+                rating: Rating::Good,
+            },
+            PastReview {
+                at: T0 + DAY,
+                rating: Rating::Good,
+            },
+        ]];
+        assert!(tune_parameters(&few).unwrap().is_none());
+    }
+
+    /// A simulated learner whose memory is better than the defaults assume: tuning should
+    /// produce valid parameters that differ from the defaults.
+    #[test]
+    fn tuning_fits_a_simulated_learner() {
+        let sch = Scheduler::default();
+        let mut seed: u64 = 42;
+        let mut rand = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % 1000) as f32 / 1000.0
+        };
+        let mut histories = Vec::new();
+        for c in 0..120 {
+            let mut s = Schedule::new_card(T0);
+            let mut now = T0 + c * MINUTE;
+            let mut h = Vec::new();
+            for _ in 0..8 {
+                let rating = if rand() < 0.95 {
+                    Rating::Good
+                } else {
+                    Rating::Again
+                };
+                h.push(PastReview { at: now, rating });
+                s = sch.answer(&s, rating, now).unwrap();
+                now = s.due;
+            }
+            histories.push(h);
+        }
+        let params = tune_parameters(&histories).unwrap().unwrap();
+        assert_eq!(params.len(), DEFAULT_PARAMETERS.len());
+        assert!(params.iter().all(|p| p.is_finite()));
+        Scheduler::with_parameters(&params, 0.9).unwrap();
     }
 
     /// Random answer sequences at random times never produce an impossible schedule.

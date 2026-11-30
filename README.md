@@ -4,7 +4,8 @@ A study app that brings together Anki-style spaced repetition, Quizlet-style stu
 Duolingo-style lesson paths, for language learning and for premed and medical school.
 Built with Rust and Tauri 2, for Windows, macOS and Linux first, then iOS and Android.
 
-This is **milestone 1**: the app skeleton and spaced repetition.
+Milestones 1 to 4 are built: spaced repetition, study modes and import. AI, lessons and
+mobile come next.
 
 ![Studying an image card](docs/screenshots/study.png)
 
@@ -21,6 +22,37 @@ This is **milestone 1**: the app skeleton and spaced repetition.
 - Import of decks from the first prototype (JSON + SM-2), with schedules carried over to FSRS.
 - A first-launch question about crash reports, off unless you say yes. No analytics, ever.
 
+**Spaced repetition (milestone 2)**
+
+- Every answer goes into a review log. Undo the last answer with U or Ctrl+Z.
+- Stats per deck or for everything: today, streak, 30-day recall, card counts, 30 days of
+  history and a 30-day forecast. Charts have table versions for screen readers.
+- After 400 reviews, "Tune now" fits FSRS to how *you* forget. It runs on the device.
+- A daily backup of the database (the last 7 are kept), manual backups, export of the whole
+  collection with media to one zip, and restore from either. Restoring saves a backup first.
+
+**Study modes (milestone 3)**
+
+- Flashcards, Learn, Write, Match and Test, for any deck, all usable from the keyboard and with
+  a screen reader. They're practice: answers are logged but don't move review dates.
+- Typed answers are checked per language (set it in deck settings): accents, ß/ss, Arabic
+  diacritics, kana, pinyin tone numbers or marks, small typos. "Strict" turns that off, and
+  "I was right" overrides a wrong verdict.
+- Cloze notes (`{{c1::answer::hint}}`).
+
+**Import (milestone 4)**
+
+- PDFs (read with pdf.js; scanned pages with offline OCR), photos of notes (OCR, with location
+  and camera data removed), Anki `.apkg`/`.colpkg` (media, schedules and review history),
+  Quizlet's exported text, and CSV/TSV with a column picker.
+- Imports land on a review screen: edit, untick, add or delete cards next to the source page,
+  and crop pictures from the page onto either side. Nothing is added until you save, and an
+  unfinished review is kept for later.
+- OCR is offline ([ocrs](https://github.com/robertknight/ocrs)) and reads printed Latin script
+  for now; handwriting and other scripts wait for the AI milestone.
+
+![Reviewing a PDF import](docs/screenshots/import-review.png)
+
 ## Layout
 
 ```
@@ -28,7 +60,9 @@ Cargo.toml              Rust workspace
 crates/
   core/                 domain types (decks, notes, cards, blocks); no IO
   srs/                  FSRS scheduling, pure functions
-  storage/              SQLite, migrations, media store, prototype import
+  storage/              SQLite, migrations, media store, stats, backups, import jobs
+  modes/                study modes and answer checking; no IO
+  import/               Anki/CSV/Quizlet parsing, card proposals from page text, photos, OCR
 app/
   package.json          frontend tooling (Vite, Svelte 5, TypeScript)
   ui/                   the web UI shown in the Tauri window
@@ -36,8 +70,8 @@ app/
 .github/workflows/      CI: lint and tests, then unsigned builds for all three desktops
 ```
 
-No core crate depends on Tauri, so study logic is plain Rust with tests. Crates for study modes,
-lessons, import and AI arrive with their milestones.
+No core crate depends on Tauri, so study logic is plain Rust with tests. Crates for lessons and
+AI arrive with their milestones.
 
 ## Develop
 
@@ -47,9 +81,11 @@ You need Rust (stable), Node 22, and on Linux the webview libraries:
 sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev
 ```
 
-Then:
+Then fetch the offline OCR models (about 12 MB, checked against known hashes; the build
+bundles them) and run the app:
 
 ```sh
+scripts/fetch-ocr-models.sh
 cd app
 npm install
 npm run tauri dev        # run the app with hot reload
@@ -77,10 +113,10 @@ The collection is in the app's data folder (shown in Settings):
 
 ## Roadmap
 
-1. **Skeleton** (this): workspace, Tauri shell, SQLite, FSRS, text/image/audio cards.
-2. Spaced repetition: review history stats, FSRS tuned to your own reviews, backups, undo.
-3. Study modes: Flashcards, Learn, Write, Match, Test.
-4. Import: PDF and photos with offline OCR, Anki, Quizlet and CSV.
+1. **Skeleton** (done): workspace, Tauri shell, SQLite, FSRS, text/image/audio cards.
+2. **Spaced repetition** (done): review history stats, FSRS tuned to your own reviews, backups, undo.
+3. **Study modes** (done): Flashcards, Learn, Write, Match, Test.
+4. **Import** (done): PDF and photos with offline OCR, Anki, Quizlet and CSV.
 5. AI backend: card generation, explanations and grading, subscriptions.
 6. Lesson paths and starter courses.
 7. Mobile release.

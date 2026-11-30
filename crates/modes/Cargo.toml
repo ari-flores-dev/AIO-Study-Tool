@@ -1,0 +1,15 @@
+[package]
+name = "study-modes"
+description = "Quizlet-style study modes (Flashcards, Learn, Write, Match, Test) and forgiving answer checking for the launch languages."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+study-core.workspace = true
+serde.workspace = true
+fastrand.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

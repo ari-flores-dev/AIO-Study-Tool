@@ -2,7 +2,11 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { api, errorText, type DeckSummary } from "./api";
 
-  let { onopen, onstudy }: { onopen: (id: string) => void; onstudy: (id: string | null) => void } = $props();
+  let {
+    onopen,
+    onstudy,
+    onimport,
+  }: { onopen: (id: string) => void; onstudy: (id: string | null) => void; onimport: () => void } = $props();
 
   let decks: DeckSummary[] = $state([]);
   let loaded = $state(false);
@@ -55,6 +59,7 @@
     <h1 id="decks-title">Decks</h1>
     <span class="spacer"></span>
     <button onclick={importPrototype}>Import prototype deck…</button>
+    <button onclick={onimport}>Import…</button>
     <button class="primary" onclick={() => onstudy(null)} disabled={dueTotal === 0}>Study all ({dueTotal})</button>
   </div>
 
@@ -70,7 +75,10 @@
   {#if loaded && decks.length === 0}
     <div class="card empty">
       <h2>No decks yet</h2>
-      <p class="muted">Create a deck above, then add cards with text, images or audio on either side.</p>
+      <p class="muted">
+        Create a deck above, then add cards with text, images or audio on either side. Or bring cards in from a PDF,
+        photos, Anki, Quizlet or a spreadsheet with <button class="link inline" onclick={onimport}>Import</button>.
+      </p>
     </div>
   {:else}
     <table class="card">
@@ -120,4 +128,5 @@
   .learn { color: var(--again); }
   .rev { color: var(--good); }
   .empty { text-align: center; padding: 2rem; }
+  .inline { padding: 0; font-size: inherit; }
 </style>

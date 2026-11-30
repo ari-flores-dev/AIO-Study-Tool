@@ -5,7 +5,9 @@
 //! waits on disk.
 
 mod crash;
+mod imports;
 mod media_protocol;
+mod sessions;
 
 use std::sync::{Arc, Mutex};
 
@@ -13,7 +15,8 @@ use chrono::{Duration, Local, TimeZone};
 use serde::Serialize;
 use study_core::{Card, Deck, DeckSettings, Fields, Millis, Note, NoteType, Rating, Schedule};
 use study_storage::{
-    Collection, DayWindow, DeckSummary, ImportReport, MediaInfo, StorageError, StudyCard,
+    BackupInfo, Collection, DayWindow, DeckSummary, ImportReport, MediaInfo, Stats, StorageError,
+    StudyCard, TuneReport,
 };
 use tauri::{Manager, State};
 
@@ -24,6 +27,8 @@ const CRASH_SETTING: &str = "crash_reports";
 
 struct AppState {
     col: Arc<Mutex<Collection>>,
+    sessions: sessions::Sessions,
+    ocr: imports::OcrState,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -52,6 +57,15 @@ fn day_window() -> DayWindow {
         day_start: start.timestamp_millis(),
         day_end: end.timestamp_millis(),
     }
+}
+
+/// Local date and time for backup file names: (`2026-11-30`, `2026-11-30_093000`).
+fn stamps() -> (String, String) {
+    let now = Local::now();
+    (
+        now.format("%Y-%m-%d").to_string(),
+        now.format("%Y-%m-%d_%H%M%S").to_string(),
+    )
 }
 
 /// Run `f` against the collection off the async runtime.
@@ -224,6 +238,55 @@ async fn answer_card(
 }
 
 #[tauri::command]
+async fn undo_review(state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    with_col(&state, |c| c.undo_last_review(now_ms())).await
+}
+
+#[tauri::command]
+async fn stats(deck_id: Option<String>, state: State<'_, AppState>) -> CmdResult<Stats> {
+    with_col(&state, move |c| c.stats(deck_id.as_deref(), day_window())).await
+}
+
+#[tauri::command]
+async fn tune_fsrs(state: State<'_, AppState>) -> CmdResult<TuneReport> {
+    with_col(&state, |c| c.tune_fsrs(now_ms())).await
+}
+
+#[tauri::command]
+async fn reset_fsrs(state: State<'_, AppState>) -> CmdResult<()> {
+    with_col(&state, |c| c.reset_fsrs(now_ms())).await
+}
+
+#[tauri::command]
+async fn list_backups(state: State<'_, AppState>) -> CmdResult<Vec<BackupInfo>> {
+    with_col(&state, |c| c.list_backups()).await
+}
+
+#[tauri::command]
+async fn backup_now(state: State<'_, AppState>) -> CmdResult<BackupInfo> {
+    with_col(&state, |c| c.create_backup("manual", &stamps().1)).await
+}
+
+/// Restore from a backup (`.sqlite`) or an exported collection (`.zip`). Returns the
+/// automatic backup made just before, so the restore can be undone.
+#[tauri::command]
+async fn restore_backup(path: String, state: State<'_, AppState>) -> CmdResult<BackupInfo> {
+    state.sessions.clear();
+    with_col(&state, move |c| {
+        c.restore(std::path::Path::new(&path), &stamps().1)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn export_collection(path: String, state: State<'_, AppState>) -> CmdResult<u64> {
+    with_col(&state, move |c| {
+        c.export_zip(std::path::Path::new(&path), &stamps().1)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn import_prototype_deck(
     path: String,
     state: State<'_, AppState>,
@@ -268,9 +331,27 @@ pub fn run() {
                 app.package_info().version.to_string(),
                 crash_on,
             );
-            app.manage(media_protocol::MediaState(col.media_store()));
+            app.manage(media_protocol::MediaState {
+                media: col.media_store(),
+                imports: col.imports_dir(),
+            });
+            let ocr_dir = app
+                .path()
+                .resolve("ocr", tauri::path::BaseDirectory::Resource)?;
+            let col = Arc::new(Mutex::new(col));
+            // Today's backup, in the background so start-up isn't slowed.
+            let for_backup = col.clone();
+            std::thread::spawn(move || {
+                let (day, stamp) = stamps();
+                let guard = for_backup.lock().unwrap_or_else(|p| p.into_inner());
+                if let Err(e) = guard.daily_backup(&day, &stamp) {
+                    eprintln!("daily backup failed: {e}");
+                }
+            });
             app.manage(AppState {
-                col: Arc::new(Mutex::new(col)),
+                col,
+                sessions: sessions::Sessions::default(),
+                ocr: imports::OcrState::new(ocr_dir),
             });
             Ok(())
         })
@@ -291,7 +372,38 @@ pub fn run() {
             add_media,
             next_card,
             answer_card,
+            undo_review,
+            stats,
+            tune_fsrs,
+            reset_fsrs,
+            list_backups,
+            backup_now,
+            restore_backup,
+            export_collection,
             import_prototype_deck,
+            sessions::start_session,
+            sessions::session_next,
+            sessions::session_answer,
+            sessions::end_session,
+            imports::read_text_file,
+            imports::read_file_bytes,
+            imports::sniff_text,
+            imports::preview_text,
+            imports::import_text,
+            imports::import_anki,
+            imports::create_import_job,
+            imports::save_job_source,
+            imports::job_file,
+            imports::add_pdf_page,
+            imports::add_image_page,
+            imports::finish_import_job,
+            imports::list_import_jobs,
+            imports::get_import_job,
+            imports::save_job_drafts,
+            imports::delete_import_job,
+            imports::commit_import,
+            imports::use_job_image,
+            imports::ocr_available,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

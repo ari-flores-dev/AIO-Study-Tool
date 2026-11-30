@@ -25,6 +25,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Offline OCR models (bundled into the installers; the build checks they're there).
+      - uses: actions/cache@v4
+        with:
+          path: app/src-tauri/resources/ocr/*.onnx
+          key: ocr-models-${{ hashFiles('scripts/fetch-ocr-models.sh') }}
+      - name: Fetch OCR models
+        shell: bash
+        run: bash scripts/fetch-ocr-models.sh
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
@@ -57,6 +65,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev
       - uses: dtolnay/rust-toolchain@stable
+      # Offline OCR models (bundled into the installers; the build checks they're there).
+      - uses: actions/cache@v4
+        with:
+          path: app/src-tauri/resources/ocr/*.onnx
+          key: ocr-models-${{ hashFiles('scripts/fetch-ocr-models.sh') }}
+      - name: Fetch OCR models
+        shell: bash
+        run: bash scripts/fetch-ocr-models.sh
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:

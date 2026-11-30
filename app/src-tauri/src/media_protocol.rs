@@ -2,29 +2,53 @@
 //! `http://media.localhost/<sha256>` on Windows and Android). The UI builds these URLs with
 //! `convertFileSrc(sha, "media")`. Only files in the media folder can be reached, because
 //! the path must be a sha256.
+//!
+//! Page images of imports still on the review screen are served at
+//! `media://localhost/job/<job id>/<file>`; ids and names are checked the same way.
+
+use std::path::PathBuf;
 
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
 use study_storage::MediaStore;
+use study_storage::jobs::{is_job_file, is_job_id};
 use study_storage::media::sniff_mime;
 
-pub struct MediaState(pub MediaStore);
+pub struct MediaState {
+    pub media: MediaStore,
+    pub imports: PathBuf,
+}
 
 pub fn handle<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
     request: Request<Vec<u8>>,
     responder: UriSchemeResponder,
 ) {
-    let store = ctx.app_handle().state::<MediaState>().0.clone();
+    let state = ctx.app_handle().state::<MediaState>();
+    let (store, imports) = (state.media.clone(), state.imports.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        responder.respond(serve(&store, &request));
+        responder.respond(serve(&store, &imports, &request));
     });
 }
 
-fn serve(store: &MediaStore, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let sha = request.uri().path().trim_start_matches('/');
-    let Some(bytes) = store.path(sha).and_then(|p| std::fs::read(p).ok()) else {
+fn resolve(store: &MediaStore, imports: &std::path::Path, path: &str) -> Option<PathBuf> {
+    let path = path.trim_start_matches('/');
+    if let Some(rest) = path.strip_prefix("job/") {
+        let (job, file) = rest.split_once('/')?;
+        return (is_job_id(job) && is_job_file(file)).then(|| imports.join(job).join(file));
+    }
+    store.path(path)
+}
+
+fn serve(
+    store: &MediaStore,
+    imports: &std::path::Path,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    // `convertFileSrc` percent-encodes the path, slashes included.
+    let path = crate::percent_decode(request.uri().path());
+    let Some(bytes) = resolve(store, imports, &path).and_then(|p| std::fs::read(p).ok()) else {
         return status(StatusCode::NOT_FOUND);
     };
     let mime = sniff_mime(&bytes).unwrap_or("application/octet-stream");
@@ -83,7 +107,23 @@ fn parse_range(v: &str, len: usize) -> Option<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_range;
+    use super::*;
+
+    #[test]
+    fn job_paths_stay_inside_the_imports_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MediaStore::new(dir.path().join("media")).unwrap();
+        let imports = dir.path().join("imports");
+        let job = "01JABCDEFGHJKMNPQRSTVWXYZ0";
+        assert_eq!(
+            resolve(&store, &imports, &format!("/job/{job}/page-0001.jpg")),
+            Some(imports.join(job).join("page-0001.jpg"))
+        );
+        assert_eq!(resolve(&store, &imports, &format!("/job/{job}/../x")), None);
+        assert_eq!(resolve(&store, &imports, "/job/../../etc/passwd"), None);
+        assert_eq!(resolve(&store, &imports, "/job/x/y"), None);
+        assert_eq!(resolve(&store, &imports, "/../secret"), None);
+    }
 
     #[test]
     fn ranges() {

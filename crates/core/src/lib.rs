@@ -96,12 +96,73 @@ pub fn plain_text(side: &[Block]) -> String {
     parts.join(" ")
 }
 
+/// The launch languages. A deck's language decides how typed answers are checked (see the
+/// `study-modes` crate) and, later, which voice reads it aloud.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Language {
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "es")]
+    Spanish,
+    #[serde(rename = "fr")]
+    French,
+    #[serde(rename = "de")]
+    German,
+    #[serde(rename = "it")]
+    Italian,
+    #[serde(rename = "ru")]
+    Russian,
+    #[serde(rename = "ar")]
+    Arabic,
+    #[serde(rename = "hi")]
+    Hindi,
+    #[serde(rename = "ja")]
+    Japanese,
+    #[serde(rename = "zh")]
+    Mandarin,
+    #[serde(rename = "yue")]
+    Cantonese,
+    #[serde(rename = "ko")]
+    Korean,
+}
+
+impl Language {
+    pub const ALL: [Language; 12] = [
+        Language::English,
+        Language::Spanish,
+        Language::French,
+        Language::German,
+        Language::Italian,
+        Language::Russian,
+        Language::Arabic,
+        Language::Hindi,
+        Language::Japanese,
+        Language::Mandarin,
+        Language::Cantonese,
+        Language::Korean,
+    ];
+
+    /// True for scripts where one character is often a whole word, so "one typo" makes no
+    /// sense and spaces between words are optional.
+    pub fn is_cjk(self) -> bool {
+        matches!(
+            self,
+            Language::Japanese | Language::Mandarin | Language::Cantonese
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DeckSettings {
     /// Target chance of remembering a card when it comes due (FSRS desired retention).
     pub desired_retention: f32,
     /// New cards introduced per day.
     pub new_per_day: u32,
+    /// The language the answers are in, if the deck is a language deck.
+    pub language: Option<Language>,
+    /// Typed answers must match accents, vowel marks and stress marks exactly.
+    pub strict_answers: bool,
 }
 
 impl Default for DeckSettings {
@@ -109,6 +170,8 @@ impl Default for DeckSettings {
         DeckSettings {
             desired_retention: 0.9,
             new_per_day: 20,
+            language: None,
+            strict_answers: false,
         }
     }
 }
@@ -119,6 +182,7 @@ impl DeckSettings {
         DeckSettings {
             desired_retention: self.desired_retention.clamp(0.7, 0.99),
             new_per_day: self.new_per_day.min(9_999),
+            ..self
         }
     }
 }
@@ -142,20 +206,36 @@ pub struct CardTemplate {
     pub back: Vec<String>,
 }
 
+/// How a note type turns fields into cards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteKind {
+    /// One card per template.
+    #[default]
+    Standard,
+    /// One card per cloze number: `{{c1::mitochondria}}` in a front field makes card 1,
+    /// which hides that text on the front and shows it on the back. Uses only the first
+    /// template.
+    Cloze,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoteType {
     pub id: Id,
     pub name: String,
+    #[serde(default)]
+    pub kind: NoteKind,
     pub fields: Vec<String>,
     pub templates: Vec<CardTemplate>,
 }
 
 pub const BASIC: &str = "basic";
 pub const BASIC_REVERSE: &str = "basic-reverse";
+pub const CLOZE: &str = "cloze";
 
 impl NoteType {
-    /// Note types every collection starts with. Cloze, image occlusion and vocabulary come
-    /// in later milestones.
+    /// Note types every collection starts with. Image occlusion and vocabulary come in
+    /// later milestones.
     pub fn builtins() -> Vec<NoteType> {
         let fields = vec!["Front".to_string(), "Back".to_string()];
         let forward = CardTemplate {
@@ -172,14 +252,27 @@ impl NoteType {
             NoteType {
                 id: BASIC.into(),
                 name: "Basic".into(),
+                kind: NoteKind::Standard,
                 fields: fields.clone(),
                 templates: vec![forward.clone()],
             },
             NoteType {
                 id: BASIC_REVERSE.into(),
                 name: "Basic + reverse".into(),
+                kind: NoteKind::Standard,
                 fields,
                 templates: vec![forward, reverse],
+            },
+            NoteType {
+                id: CLOZE.into(),
+                name: "Cloze".into(),
+                kind: NoteKind::Cloze,
+                fields: vec!["Text".into(), "Back Extra".into()],
+                templates: vec![CardTemplate {
+                    name: "Cloze".into(),
+                    front: vec!["Text".into()],
+                    back: vec!["Back Extra".into()],
+                }],
             },
         ]
     }
@@ -192,22 +285,184 @@ impl NoteType {
             .collect()
     }
 
-    /// Front and back of the card made by template `ord`, or `None` if there is no such
-    /// template.
+    /// Front and back of the card made by template `ord` (for cloze types, cloze number
+    /// `ord + 1`), or `None` if there is no such card.
     pub fn render(&self, fields: &Fields, ord: u32) -> Option<(Side, Side)> {
-        let t = self.templates.get(ord as usize)?;
-        Some((
-            Self::collect(fields, &t.front),
-            Self::collect(fields, &t.back),
-        ))
+        match self.kind {
+            NoteKind::Standard => {
+                let t = self.templates.get(ord as usize)?;
+                Some((
+                    Self::collect(fields, &t.front),
+                    Self::collect(fields, &t.back),
+                ))
+            }
+            NoteKind::Cloze => {
+                let t = self.templates.first()?;
+                let text = Self::collect(fields, &t.front);
+                let n = ord + 1;
+                if !cloze::numbers(&text).contains(&n) {
+                    return None;
+                }
+                let front = cloze::apply(&text, cloze::Show::Hide(n));
+                let mut back = cloze::apply(&text, cloze::Show::Reveal(n));
+                back.extend(Self::collect(fields, &t.back));
+                Some((front, back))
+            }
+        }
     }
 
-    /// Template numbers that would make a card with something on its front.
+    /// The text a learner should type to answer card `ord`: the hidden words for a cloze
+    /// card, the whole back otherwise.
+    pub fn answer_text(&self, fields: &Fields, ord: u32) -> Option<String> {
+        match self.kind {
+            NoteKind::Standard => self.render(fields, ord).map(|(_, back)| plain_text(&back)),
+            NoteKind::Cloze => {
+                let t = self.templates.first()?;
+                let text = Self::collect(fields, &t.front);
+                let words = cloze::answers(&text, ord + 1);
+                (!words.is_empty()).then(|| words.join(", "))
+            }
+        }
+    }
+
+    /// Card numbers that would make a card with something on its front.
     pub fn card_ords(&self, fields: &Fields) -> Vec<u32> {
-        (0..self.templates.len() as u32)
-            .filter(|&ord| {
-                self.render(fields, ord)
-                    .is_some_and(|(front, _)| !side_is_empty(&front))
+        match self.kind {
+            NoteKind::Standard => (0..self.templates.len() as u32)
+                .filter(|&ord| {
+                    self.render(fields, ord)
+                        .is_some_and(|(front, _)| !side_is_empty(&front))
+                })
+                .collect(),
+            NoteKind::Cloze => self
+                .templates
+                .first()
+                .map(|t| {
+                    cloze::numbers(&Self::collect(fields, &t.front))
+                        .into_iter()
+                        .map(|n| n - 1)
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// Cloze deletions: `{{c1::answer}}` or `{{c1::answer::hint}}`, the syntax Anki uses.
+pub mod cloze {
+    use super::{Block, Side};
+
+    /// Highest cloze number accepted, so a typo can't create thousands of cards.
+    pub const MAX: u32 = 500;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Show {
+        /// Front of card `n`: deletion `n` becomes `[...]` or `[hint]`, others show their text.
+        Hide(u32),
+        /// Back of card `n`: every deletion shows its text.
+        Reveal(u32),
+    }
+
+    struct Deletion<'a> {
+        start: usize,
+        end: usize,
+        n: u32,
+        answer: &'a str,
+        hint: Option<&'a str>,
+    }
+
+    fn deletions(text: &str) -> Vec<Deletion<'_>> {
+        let mut out = Vec::new();
+        let mut from = 0;
+        while let Some(rel) = text[from..].find("{{c") {
+            let start = from + rel;
+            let rest = &text[start + 3..];
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let parsed = rest[..digits].parse::<u32>().ok();
+            let body_start = start + 3 + digits;
+            match (parsed, text[body_start..].starts_with("::")) {
+                (Some(n), true) if (1..=MAX).contains(&n) => {
+                    let body_from = body_start + 2;
+                    let Some(close) = text[body_from..].find("}}") else {
+                        break;
+                    };
+                    let body = &text[body_from..body_from + close];
+                    let (answer, hint) = match body.split_once("::") {
+                        Some((a, h)) => (a, Some(h)),
+                        None => (body, None),
+                    };
+                    let end = body_from + close + 2;
+                    out.push(Deletion {
+                        start,
+                        end,
+                        n,
+                        answer,
+                        hint,
+                    });
+                    from = end;
+                }
+                _ => from = start + 3,
+            }
+        }
+        out
+    }
+
+    /// Cloze numbers used in a side, sorted and without repeats.
+    pub fn numbers(side: &[Block]) -> Vec<u32> {
+        let mut ns: Vec<u32> = side
+            .iter()
+            .filter_map(|b| match b {
+                Block::Text { text } => Some(text),
+                _ => None,
+            })
+            .flat_map(|t| deletions(t).into_iter().map(|d| d.n))
+            .collect();
+        ns.sort_unstable();
+        ns.dedup();
+        ns
+    }
+
+    /// The hidden texts of deletion `n`, in order.
+    pub fn answers(side: &[Block], n: u32) -> Vec<String> {
+        side.iter()
+            .filter_map(|b| match b {
+                Block::Text { text } => Some(text),
+                _ => None,
+            })
+            .flat_map(|t| {
+                deletions(t)
+                    .into_iter()
+                    .filter(|d| d.n == n)
+                    .map(|d| d.answer.to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    pub fn apply_text(text: &str, show: Show) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut last = 0;
+        for d in deletions(text) {
+            out.push_str(&text[last..d.start]);
+            match show {
+                Show::Hide(n) if d.n == n => {
+                    out.push('[');
+                    out.push_str(d.hint.unwrap_or("..."));
+                    out.push(']');
+                }
+                _ => out.push_str(d.answer),
+            }
+            last = d.end;
+        }
+        out.push_str(&text[last..]);
+        out
+    }
+
+    pub fn apply(side: &[Block], show: Show) -> Side {
+        side.iter()
+            .map(|b| match b {
+                Block::Text { text } => Block::text(apply_text(text, show)),
+                other => other.clone(),
             })
             .collect()
     }
@@ -379,6 +634,62 @@ mod tests {
         let json = serde_json::to_string(&b).unwrap();
         assert_eq!(json, r#"{"kind":"image","media":"ab","alt":"a cat"}"#);
         assert_eq!(serde_json::from_str::<Block>(&json).unwrap(), b);
+    }
+
+    #[test]
+    fn cloze_cards() {
+        let types = NoteType::builtins();
+        let cloze = types.iter().find(|t| t.id == CLOZE).unwrap();
+        let mut f = Fields::new();
+        f.insert(
+            "Text".into(),
+            vec![Block::text(
+                "{{c1::ATP}} is made in the {{c2::mitochondria::organelle}}, {{c1::mostly}}",
+            )],
+        );
+        f.insert("Back Extra".into(), vec![Block::text("Krebs cycle")]);
+        assert_eq!(cloze.card_ords(&f), vec![0, 1]);
+        let (front, back) = cloze.render(&f, 1).unwrap();
+        assert_eq!(
+            front,
+            vec![Block::text("ATP is made in the [organelle], mostly")]
+        );
+        assert_eq!(
+            back,
+            vec![
+                Block::text("ATP is made in the mitochondria, mostly"),
+                Block::text("Krebs cycle")
+            ]
+        );
+        let (front, _) = cloze.render(&f, 0).unwrap();
+        assert_eq!(
+            front,
+            vec![Block::text("[...] is made in the mitochondria, [...]")]
+        );
+        assert_eq!(cloze.answer_text(&f, 0).unwrap(), "ATP, mostly");
+        assert!(cloze.render(&f, 2).is_none());
+    }
+
+    #[test]
+    fn broken_cloze_markup_is_left_alone() {
+        assert_eq!(
+            cloze::apply_text(
+                "{{c::x}} {{c1:y}} {{c0::z}} {{c2::open",
+                cloze::Show::Hide(1)
+            ),
+            "{{c::x}} {{c1:y}} {{c0::z}} {{c2::open"
+        );
+        assert!(cloze::numbers(&[Block::text("{{c9999::x}}")]).is_empty());
+    }
+
+    #[test]
+    fn old_deck_settings_still_load() {
+        let s: DeckSettings =
+            serde_json::from_str(r#"{"desired_retention":0.85,"new_per_day":10}"#).unwrap();
+        assert_eq!(s.new_per_day, 10);
+        assert_eq!(s.language, None);
+        let s: DeckSettings = serde_json::from_str(r#"{"language":"yue"}"#).unwrap();
+        assert_eq!(s.language, Some(Language::Cantonese));
     }
 
     #[test]
