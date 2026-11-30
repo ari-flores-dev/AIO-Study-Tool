@@ -6,15 +6,18 @@ set -euo pipefail
 dir="$(cd "$(dirname "$0")/.." && pwd)/app/src-tauri/resources/ocr"
 mkdir -p "$dir"
 base="https://ocrs-models.s3-accelerate.amazonaws.com"
-# sha256sum on Linux and Windows (Git Bash), shasum on macOS.
-if command -v sha256sum >/dev/null 2>&1; then sum() { sha256sum "$@"; }; else sum() { shasum -a 256 "$@"; }; fi
+# The file's SHA-256. shasum prints "hash  file" on macOS, Linux and Git Bash; macOS's own
+# sha256sum doesn't accept GNU options, so it's only the fallback.
+hash() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -d' ' -f1
+}
 fetch() {
   local name="$1" sha="$2"
-  if [ -f "$dir/$name" ] && echo "$sha  $dir/$name" | sum -c --status 2>/dev/null; then
+  if [ -f "$dir/$name" ] && [ "$(hash "$dir/$name")" = "$sha" ]; then
     return
   fi
   curl -fsSL --retry 3 -o "$dir/$name.part" "$base/$name"
-  echo "$sha  $dir/$name.part" | sum -c --status || { echo "checksum mismatch for $name" >&2; rm -f "$dir/$name.part"; exit 1; }
+  [ "$(hash "$dir/$name.part")" = "$sha" ] || { echo "checksum mismatch for $name" >&2; rm -f "$dir/$name.part"; exit 1; }
   mv "$dir/$name.part" "$dir/$name"
 }
 fetch text-detection.onnx a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe
