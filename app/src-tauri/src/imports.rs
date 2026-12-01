@@ -6,11 +6,14 @@
 //! here: text pages are turned into draft cards directly, scanned pages and photos go
 //! through offline OCR first. Drafts wait in an import job until the user saves them.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use study_core::Language;
 use study_import::delimited::{self, ColumnMap, DelimitedOptions};
+use study_import::paddle::{self, Script};
 use study_import::{Draft, TextItem, ocr::Ocr, photo, propose};
 use study_storage::{AnkiReport, ImportJob, ImportPage, JobSummary, MediaInfo};
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -22,33 +25,107 @@ const MAX_TEXT_BYTES: u64 = 20 * 1024 * 1024;
 /// Largest Anki package accepted.
 const MAX_APKG_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-/// The OCR engine, loaded on first use from the app's bundled models.
+/// The OCR engines, each loaded on first use from the app's bundled models: ocrs for Latin
+/// script, and PaddleOCR's shared line finder plus one reader per other script.
 #[derive(Clone)]
 pub struct OcrState {
     dir: PathBuf,
-    engine: Arc<Mutex<Option<Arc<Ocr>>>>,
+    latin: Arc<Mutex<Option<Arc<Ocr>>>>,
+    detector: Arc<Mutex<Option<Arc<paddle::Detector>>>>,
+    readers: Arc<Mutex<HashMap<Script, Arc<paddle::Recognizer>>>>,
 }
 
 impl OcrState {
     pub fn new(dir: PathBuf) -> Self {
         OcrState {
             dir,
-            engine: Arc::default(),
+            latin: Arc::default(),
+            detector: Arc::default(),
+            readers: Arc::default(),
         }
     }
 
-    fn get(&self) -> CmdResult<Arc<Ocr>> {
-        let mut slot = self.engine.lock().unwrap_or_else(|p| p.into_inner());
+    /// A model file's bytes. Every model is read through here, so a platform whose bundled
+    /// files aren't plain files (Android assets) only needs to change this.
+    fn read_model(&self, name: &str) -> CmdResult<Vec<u8>> {
+        std::fs::read(self.dir.join(name))
+            .map_err(|e| format!("the text recognition model {name} couldn't be loaded ({e})"))
+    }
+
+    fn has_model(&self, name: &str) -> bool {
+        self.dir.join(name).exists()
+    }
+
+    fn latin(&self) -> CmdResult<Arc<Ocr>> {
+        let mut slot = self.latin.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(e) = slot.as_ref() {
             return Ok(e.clone());
         }
-        let e = Arc::new(Ocr::load(&self.dir).map_err(|e| e.to_string())?);
+        let e = Arc::new(
+            Ocr::from_bytes(
+                self.read_model(study_import::ocr::DETECTION_MODEL)?,
+                self.read_model(study_import::ocr::RECOGNITION_MODEL)?,
+            )
+            .map_err(|e| e.to_string())?,
+        );
         *slot = Some(e.clone());
         Ok(e)
     }
 
-    fn available(&self) -> bool {
-        self.dir.join(study_import::ocr::DETECTION_MODEL).exists()
+    fn script(
+        &self,
+        script: Script,
+    ) -> CmdResult<(Arc<paddle::Detector>, Arc<paddle::Recognizer>)> {
+        let det = {
+            let mut slot = self.detector.lock().unwrap_or_else(|p| p.into_inner());
+            match slot.as_ref() {
+                Some(d) => d.clone(),
+                None => {
+                    let d = Arc::new(
+                        paddle::Detector::from_bytes(self.read_model(paddle::DETECTION_MODEL)?)
+                            .map_err(|e| e.to_string())?,
+                    );
+                    *slot = Some(d.clone());
+                    d
+                }
+            }
+        };
+        let mut readers = self.readers.lock().unwrap_or_else(|p| p.into_inner());
+        let rec = match readers.get(&script) {
+            Some(r) => r.clone(),
+            None => {
+                let r = Arc::new(
+                    paddle::Recognizer::from_bytes(self.read_model(script.model_file())?, script)
+                        .map_err(|e| e.to_string())?,
+                );
+                readers.insert(script, r.clone());
+                r
+            }
+        };
+        Ok((det, rec))
+    }
+
+    /// Whether text in `language` (Latin script when `None`) can be read in this build.
+    fn available(&self, language: Option<Language>) -> bool {
+        match language.and_then(Script::for_language) {
+            None => self.has_model(study_import::ocr::DETECTION_MODEL),
+            Some(s) => self.has_model(paddle::DETECTION_MODEL) && self.has_model(s.model_file()),
+        }
+    }
+
+    /// Read the text of a page or photo written in `language` (Latin script when `None`).
+    fn read(
+        &self,
+        img: &image::DynamicImage,
+        language: Option<Language>,
+    ) -> CmdResult<Vec<TextItem>> {
+        match language.and_then(Script::for_language) {
+            None => self.latin()?.read(img).map_err(|e| e.to_string()),
+            Some(s) => {
+                let (det, rec) = self.script(s)?;
+                paddle::read(&det, &rec, img).map_err(|e| e.to_string())
+            }
+        }
     }
 }
 
@@ -283,8 +360,9 @@ pub struct PageResult {
 }
 
 /// A photo, or a scanned PDF page rendered to an image: saved without metadata, read with
-/// OCR, and turned into drafts. Raw body; `x-job-id` header, and `x-page` (from 1) for a
-/// PDF page; photos are numbered after the last page.
+/// OCR, and turned into drafts. Raw body; `x-job-id` header, `x-page` (from 1) for a PDF
+/// page (photos are numbered after the last page), and `x-language` (a language code such
+/// as `ja`) when the text isn't in Latin script.
 #[tauri::command]
 pub async fn add_image_page(
     request: Request<'_>,
@@ -293,6 +371,11 @@ pub async fn add_image_page(
     let bytes = raw_body(&request)?;
     let job_id = header(&request, "x-job-id").ok_or("missing job")?;
     let page: Option<u32> = header(&request, "x-page").and_then(|p| p.parse().ok());
+    let language: Option<Language> = header(&request, "x-language")
+        .filter(|l| !l.is_empty())
+        .map(|l| serde_json::from_value(serde_json::Value::String(l)))
+        .transpose()
+        .map_err(|_| "unknown text language")?;
     let ocr = state.ocr.clone();
 
     // Decode and recognise outside the collection lock: OCR takes a few seconds.
@@ -301,8 +384,8 @@ pub async fn add_image_page(
             format!("{e}. Photos must be JPEG, PNG, WebP, GIF or BMP (iPhone HEIC photos need converting first).")
         })?;
         let jpeg = photo::to_jpeg(&img).map_err(|e| e.to_string())?;
-        let items = if ocr.available() {
-            ocr.get()?.read(&img).map_err(|e| e.to_string())?
+        let items = if ocr.available(language) {
+            ocr.read(&img, language)?
         } else {
             Vec::new()
         };
@@ -346,9 +429,10 @@ pub async fn finish_import_job(
     .await
 }
 
+/// Whether text recognition is installed for Latin script, or for `language` if given.
 #[tauri::command]
-pub fn ocr_available(state: tauri::State<'_, AppState>) -> bool {
-    state.ocr.available()
+pub fn ocr_available(language: Option<Language>, state: tauri::State<'_, AppState>) -> bool {
+    state.ocr.available(language)
 }
 
 // ---- review screen ------------------------------------------------------------------------

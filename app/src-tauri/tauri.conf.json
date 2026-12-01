@@ -37,7 +37,13 @@
     "targets": "all",
     "resources": {
       "resources/ocr/text-detection.onnx": "ocr/text-detection.onnx",
-      "resources/ocr/text-recognition.onnx": "ocr/text-recognition.onnx"
+      "resources/ocr/text-recognition.onnx": "ocr/text-recognition.onnx",
+      "resources/ocr/ppocr-det.onnx": "ocr/ppocr-det.onnx",
+      "resources/ocr/ppocr-rec-cjk.onnx": "ocr/ppocr-rec-cjk.onnx",
+      "resources/ocr/ppocr-rec-korean.onnx": "ocr/ppocr-rec-korean.onnx",
+      "resources/ocr/ppocr-rec-arabic.onnx": "ocr/ppocr-rec-arabic.onnx",
+      "resources/ocr/ppocr-rec-devanagari.onnx": "ocr/ppocr-rec-devanagari.onnx",
+      "resources/ocr/ppocr-rec-cyrillic.onnx": "ocr/ppocr-rec-cyrillic.onnx"
     },
     "icon": [
       "icons/32x32.png",
