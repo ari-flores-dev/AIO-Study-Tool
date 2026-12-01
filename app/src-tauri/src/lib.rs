@@ -317,49 +317,6 @@ fn picked_name(path: String) -> Option<String> {
     picked::display_name(&path)
 }
 
-/// Where the OCR models are loaded from. On Android, bundled resources stay inside the
-/// app package, where the OCR engine can't open them, so they're copied out once per app
-/// version into app data.
-fn ocr_models_dir<R: tauri::Runtime>(
-    app: &tauri::App<R>,
-) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
-    let bundled = app
-        .path()
-        .resolve("ocr", tauri::path::BaseDirectory::Resource)?;
-    if !cfg!(target_os = "android") {
-        return Ok(bundled);
-    }
-    let out = app.path().app_data_dir()?.join("ocr");
-    let mut names: Vec<String> = match &app.config().bundle.resources {
-        Some(tauri::utils::config::BundleResources::Map(map)) => map
-            .values()
-            .filter_map(|target| target.strip_prefix("ocr/"))
-            .map(str::to_string)
-            .collect(),
-        _ => Vec::new(),
-    };
-    names.sort();
-    // Copy again when the app is updated or ships different models.
-    let stamp = format!("{}\n{}", app.package_info().version, names.join("\n"));
-    let stamp_file = out.join(".copied");
-    if std::fs::read_to_string(&stamp_file).ok().as_deref() == Some(stamp.as_str()) {
-        return Ok(out);
-    }
-    use tauri_plugin_fs::FsExt;
-    std::fs::create_dir_all(&out)?;
-    for name in names {
-        // A model missing from this build just leaves OCR off, as on desktop.
-        let Ok(bytes) = app.fs().read(bundled.join(&name)) else {
-            continue;
-        };
-        let part = out.join(format!("{name}.part"));
-        std::fs::write(&part, bytes)?;
-        std::fs::rename(&part, out.join(&name))?;
-    }
-    std::fs::write(&stamp_file, stamp)?;
-    Ok(out)
-}
-
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -399,7 +356,9 @@ pub fn run() {
                 media: col.media_store(),
                 imports: col.imports_dir(),
             });
-            let ocr_dir = ocr_models_dir(app)?;
+            let ocr_dir = app
+                .path()
+                .resolve("ocr", tauri::path::BaseDirectory::Resource)?;
             let col = Arc::new(Mutex::new(col));
             // Today's backup, in the background so start-up isn't slowed.
             let for_backup = col.clone();
@@ -413,7 +372,7 @@ pub fn run() {
             app.manage(AppState {
                 col,
                 sessions: sessions::Sessions::default(),
-                ocr: imports::OcrState::new(ocr_dir),
+                ocr: imports::OcrState::new(app.handle().clone(), ocr_dir),
             });
             Ok(())
         })

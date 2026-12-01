@@ -42,6 +42,21 @@
   }
 }
 
+/*
+ * Fonts for the launch languages' scripts. Every platform ships these (macOS and iOS,
+ * Windows, Android's Noto); the Noto names cover Linux desktops with Noto installed.
+ * Card text gets a lang attribute (textLang in lib/format.ts), which also makes the
+ * browser draw shared Chinese, Japanese and Korean characters in the right regional form.
+ */
+:lang(ja) { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
+:lang(zh-Hans), :lang(zh) { font-family: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif; }
+:lang(zh-HK) { font-family: "PingFang HK", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif; }
+:lang(ko) { font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", sans-serif; }
+:lang(ar) { font-family: "Geeza Pro", "SF Arabic", "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif; }
+:lang(hi) { font-family: "Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", "Noto Sans Devanagari", sans-serif; }
+/* Arabic and Devanagari marks sit above and below the letters; give them room. */
+:lang(ar), :lang(hi) { line-height: 1.8; }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }

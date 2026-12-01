@@ -1,7 +1,8 @@
 //! Offline text recognition with [ocrs](https://github.com/robertknight/ocrs), a pure Rust
 //! engine, so it builds on every platform with no system libraries. It reads printed Latin
-//! script well; handwriting, diagrams and other scripts go to the AI vision path when AI is
-//! on (milestone 5).
+//! script (English, Spanish, French, German, Italian); other scripts are read by
+//! [`crate::paddle`] on the same engine. Handwriting and diagrams go to the AI vision path
+//! when AI is on (milestone 5).
 //!
 //! The two model files ship with the app (see `scripts/fetch-ocr-models.sh`) and load on
 //! first use.
@@ -24,16 +25,29 @@ pub struct Ocr {
 impl Ocr {
     /// Load the models from `dir`.
     pub fn load(dir: &Path) -> Result<Ocr> {
-        let load = |name: &str| {
-            Model::load_file(dir.join(name)).map_err(|e| {
+        let read = |name: &str| {
+            std::fs::read(dir.join(name)).map_err(|e| {
+                ImportError::Ocr(format!(
+                    "the text recognition model {name} couldn't be loaded ({e})"
+                ))
+            })
+        };
+        Ocr::from_bytes(read(DETECTION_MODEL)?, read(RECOGNITION_MODEL)?)
+    }
+
+    /// Load from the two model files' bytes (for platforms where bundled files aren't
+    /// plain files, such as Android assets).
+    pub fn from_bytes(detection: Vec<u8>, recognition: Vec<u8>) -> Result<Ocr> {
+        let load = |name: &str, bytes| {
+            Model::load(bytes).map_err(|e| {
                 ImportError::Ocr(format!(
                     "the text recognition model {name} couldn't be loaded ({e})"
                 ))
             })
         };
         let engine = OcrEngine::new(OcrEngineParams {
-            detection_model: Some(load(DETECTION_MODEL)?),
-            recognition_model: Some(load(RECOGNITION_MODEL)?),
+            detection_model: Some(load(DETECTION_MODEL, detection)?),
+            recognition_model: Some(load(RECOGNITION_MODEL, recognition)?),
             ..Default::default()
         })
         .map_err(|e| ImportError::Ocr(e.to_string()))?;

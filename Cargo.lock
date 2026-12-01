@@ -22,6 +22,7 @@ name = "aio-study-tool"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "image",
  "serde",
  "serde_json",
  "study-core",

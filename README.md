@@ -48,8 +48,14 @@ store releases on phones come next. The app already builds for iOS and Android.
 - Imports land on a review screen: edit, untick, add or delete cards next to the source page,
   and crop pictures from the page onto either side. Nothing is added until you save, and an
   unfinished review is kept for later.
-- OCR is offline ([ocrs](https://github.com/robertknight/ocrs)) and reads printed Latin script
-  for now; handwriting and other scripts wait for the AI milestone.
+- OCR is offline and reads printed text in every launch language: Latin script with
+  [ocrs](https://github.com/robertknight/ocrs), and Chinese (simplified and traditional),
+  Japanese, Korean, Arabic, Hindi and Russian with PaddleOCR's PP-OCRv5 mobile models. Both
+  run on rten, a pure Rust engine, so OCR works the same on desktop, iOS and Android. Pick
+  the language of scanned pages and photos on the Import screen. Handwriting waits for the
+  AI milestone.
+- Card text is tagged with its language, so Chinese, Japanese and Korean characters use
+  the right regional glyphs and fonts, and Arabic reads right to left.
 
 ![Reviewing a PDF import](docs/screenshots/import-review.png)
 
@@ -63,6 +69,7 @@ crates/
   storage/              SQLite, migrations, media store, stats, backups, import jobs
   modes/                study modes and answer checking; no IO
   import/               Anki/CSV/Quizlet parsing, card proposals from page text, photos, OCR
+                        (ocrs for Latin script, PaddleOCR models for the others)
 app/
   package.json          frontend tooling (Vite, Svelte 5, TypeScript)
   ui/                   the web UI shown in the Tauri window
@@ -81,8 +88,8 @@ You need Rust (stable), Node 22, and on Linux the webview libraries:
 sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev
 ```
 
-Then fetch the offline OCR models (about 12 MB, checked against known hashes; the build
-bundles them) and run the app:
+Then fetch the offline OCR models (roughly 70 MB for all scripts, checked against known
+hashes; the build bundles them) and run the app:
 
 ```sh
 scripts/fetch-ocr-models.sh

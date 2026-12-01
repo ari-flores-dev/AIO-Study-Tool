@@ -6,7 +6,9 @@
 //! - [`anki`]: Anki `.apkg` / `.colpkg` packages, including review history.
 //! - [`propose`]: draft cards from page text (PDF text layers or OCR) using simple patterns
 //!   such as `term: definition`, Q/A lines and two-column tables.
-//! - [`ocr`]: offline text recognition with ocrs, a pure Rust engine.
+//! - [`ocr`]: offline text recognition with ocrs, a pure Rust engine (Latin script).
+//! - [`paddle`]: offline text recognition for Chinese, Japanese, Korean, Arabic, Hindi and
+//!   Russian, with PaddleOCR models on the same engine.
 //! - [`photo`]: loading photos the right way up, without their location metadata.
 //! - [`html`]: Anki-style field HTML to card blocks.
 
@@ -14,6 +16,7 @@ pub mod anki;
 pub mod delimited;
 pub mod html;
 pub mod ocr;
+pub mod paddle;
 pub mod photo;
 pub mod propose;
 

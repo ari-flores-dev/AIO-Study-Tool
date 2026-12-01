@@ -1,4 +1,4 @@
-import type { Block } from "./api";
+import type { Block, Language } from "./api";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -34,4 +34,26 @@ export function sidePreview(side: Block[] | undefined): string {
     )
     .join(" ")
     .trim();
+}
+
+/**
+ * The `lang` attribute for a piece of card text, so the right font and glyph shapes are
+ * used: Chinese, Japanese and Korean share many characters that are drawn differently in
+ * each, and only `lang` tells the browser which. Kana means Japanese and Hangul Korean
+ * whatever the deck says; text in Chinese characters only follows the deck's language.
+ * Undefined leaves the app's default (English) in place.
+ */
+export function textLang(text: string, deckLanguage?: Language | null): string | undefined {
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return "ja";
+  if (/\p{Script=Hangul}/u.test(text)) return "ko";
+  if (/\p{Script=Han}/u.test(text)) {
+    if (deckLanguage === "ja") return "ja";
+    if (deckLanguage === "yue") return "zh-HK";
+    if (deckLanguage === "ko") return "ko";
+    return "zh-Hans";
+  }
+  if (/\p{Script=Arabic}/u.test(text)) return "ar";
+  if (/\p{Script=Devanagari}/u.test(text)) return "hi";
+  if (/\p{Script=Cyrillic}/u.test(text)) return "ru";
+  return deckLanguage ?? undefined;
 }

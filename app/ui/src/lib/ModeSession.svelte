@@ -6,6 +6,7 @@
     errorText,
     type Answer,
     type Feedback,
+    type Language,
     type Mode,
     type Progress,
     type Prompt,
@@ -15,9 +16,14 @@
   } from "./api";
   import { sidePreview } from "./format";
   import SideView from "./SideView.svelte";
+  import { deckLanguages } from "./deckLanguages";
 
   let { deckId, deckName, mode, onexit }: { deckId: string; deckName: string; mode: Mode; onexit: () => void } =
     $props();
+
+  // The deck's language, for fonts and text direction on cards and in typed answers.
+  let language = $state<Language | null>(null);
+  deckLanguages(true).then((m) => (language = m.get(deckId) ?? null));
 
   const titles: Record<Mode, string> = {
     flashcards: "Flashcards",
@@ -367,9 +373,9 @@
     <div class="card flash" onclick={(e) => { if (!(e.target instanceof HTMLAudioElement)) flipped = !flipped; }}>
       {#key flipped}
         {#if flipped}
-          <SideView side={prompt.back} label="Answer" />
+          <SideView side={prompt.back} label="Answer" {language} />
         {:else}
-          <SideView side={prompt.front} label="Question" />
+          <SideView side={prompt.front} label="Question" {language} />
         {/if}
       {/key}
     </div>
@@ -387,7 +393,7 @@
       </button>
     </div>
   {:else if prompt?.kind === "multiple_choice"}
-    <div class="card face"><SideView side={prompt.prompt} label="Question" /></div>
+    <div class="card face"><SideView side={prompt.prompt} label="Question" {language} /></div>
     <div class="options" role="group" aria-label="Choose the answer">
       {#each prompt.options as opt, i (i)}
         {@const isRight = feedback && feedback.expected_choice === i}
@@ -401,19 +407,21 @@
           disabled={!!feedback || busy}
           aria-label="Option {i + 1}: {sideText(opt) || 'picture'}{isRight ? ', correct answer' : ''}{isWrongPick ? ', your answer' : ''}">
           <kbd>{i + 1}</kbd>
-          <SideView side={opt} label="Option {i + 1}" compact />
+          <SideView side={opt} label="Option {i + 1}" compact {language} />
           {#if isRight}<span class="mark">✓ Correct</span>{:else if isWrongPick}<span class="mark">✗ Your answer</span>{/if}
         </button>
       {/each}
     </div>
   {:else if prompt?.kind === "written"}
-    <div class="card face"><SideView side={prompt.prompt} label="Question" /></div>
+    <div class="card face"><SideView side={prompt.prompt} label="Question" {language} /></div>
     <form class="row answer" onsubmit={submitTyped}>
       <label class="sr-only" for="typed">Your answer</label>
       <input
         id="typed"
         bind:this={input}
         type="text"
+        dir="auto"
+        lang={language ?? undefined}
         bind:value={typed}
         disabled={!!feedback}
         autocomplete="off"
@@ -438,7 +446,7 @@
             class:wrong={wrongPair.includes(t.id)}
             aria-pressed={selected === t.id}
             onclick={() => pick(t.id)}>
-            <SideView side={t.side} label="Tile" compact />
+            <SideView side={t.side} label="Tile" compact {language} />
           </button>
         {:else}
           <div class="tile gone" aria-hidden="true"></div>
@@ -464,9 +472,9 @@
             Question {i + 1}
             {#if res}<span class="mark">{icon(res.correct)} {verdictWord(res)}</span>{/if}
           </legend>
-          <SideView side={q.prompt} label="Question {i + 1}" compact />
+          <SideView side={q.prompt} label="Question {i + 1}" compact {language} />
           {#if q.kind === "true_false"}
-            <div class="statement"><span class="muted">Is the answer:</span> <SideView side={q.statement} label="Proposed answer" compact /></div>
+            <div class="statement"><span class="muted">Is the answer:</span> <SideView side={q.statement} label="Proposed answer" compact {language} /></div>
             <div class="row">
               {#each [true, false] as v (v)}
                 <label class="choice">
@@ -491,14 +499,14 @@
                     disabled={!!feedback}
                     checked={testAnswers[i]?.kind === "choice" && testAnswers[i]?.value === j}
                     onchange={() => (testAnswers[i] = { kind: "choice", value: j })} />
-                  <SideView side={opt} label="Option {j + 1}" compact />
+                  <SideView side={opt} label="Option {j + 1}" compact {language} />
                   {#if res && res.expected_choice === j}<span class="mark">✓ Correct</span>{/if}
                 </label>
               {/each}
             </div>
           {:else}
             <label class="sr-only" for="tq{i}">Answer to question {i + 1}</label>
-            <input id="tq{i}" type="text" bind:value={testTyped[i]} disabled={!!feedback} autocomplete="off" spellcheck="false" />
+            <input id="tq{i}" type="text" dir="auto" lang={language ?? undefined} bind:value={testTyped[i]} disabled={!!feedback} autocomplete="off" spellcheck="false" />
             {#if res && res.verdict !== "correct"}<p class="expected">✓ {sideText(res.expected)}</p>{/if}
           {/if}
         </fieldset>
@@ -516,7 +524,7 @@
     <div class="card feedback" class:right={feedback.correct} class:wrong={!feedback.correct}>
       <p class="verdict"><span aria-hidden="true">{icon(feedback.correct)}</span> {verdictWord(feedback)}</p>
       {#if feedback.verdict !== "correct"}
-        <div class="expected"><span class="muted">Answer:</span> <SideView side={feedback.expected} label="Correct answer" compact /></div>
+        <div class="expected"><span class="muted">Answer:</span> <SideView side={feedback.expected} label="Correct answer" compact {language} /></div>
         {#if prompt.kind === "written" && typed}<p class="muted">You wrote: {typed}</p>{/if}
       {/if}
       <div class="row">
