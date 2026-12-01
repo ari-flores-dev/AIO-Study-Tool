@@ -5,3 +5,5 @@ app/src-tauri/gen/schemas/
 *.sqlite-wal
 *.sqlite-shm
 .DS_Store
+app/src-tauri/resources/ocr/*.onnx
+app/ui/public/pdfjs/

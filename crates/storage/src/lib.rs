@@ -4,14 +4,20 @@
 //! collection/
 //!   collection.sqlite   decks, notes, cards, reviews, settings
 //!   media/9f/9f2c...    images and audio named by sha256
+//!   backups/            daily copies of the database (last 7) and manual ones
+//!   imports/<job>/      files of imports still on the review screen
 //! ```
 //!
 //! SQLite is the bundled build (no system dependency), in WAL mode. Migrations are embedded
 //! in the binary and run on open. [`Collection`] is not thread safe: the app keeps it on
 //! one thread behind a lock so the UI never waits on disk.
 
+mod anki;
+mod backup;
+pub mod jobs;
 mod legacy;
 pub mod media;
+mod stats;
 
 use std::path::{Path, PathBuf};
 
@@ -23,8 +29,14 @@ use study_core::{
 };
 use study_srs::Scheduler;
 
+pub use anki::AnkiReport;
+pub use backup::BackupInfo;
+pub use jobs::{ImportJob, ImportJobData, ImportPage, JobSummary};
 pub use legacy::ImportReport;
 pub use media::MediaStore;
+pub use stats::{DayStat, Stats, TuneReport};
+pub use study_import::Draft;
+pub use study_modes::{AnswerRules, StudyItem};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -54,11 +66,25 @@ pub enum StorageError {
     MediaTooLarge(usize),
     #[error("collection was made by a newer version of the app (schema {0})")]
     TooNew(i64),
+    #[error(transparent)]
+    Import(#[from] study_import::ImportError),
+    #[error("couldn't write the zip file: {0}")]
+    Zip(#[from] zip::result::ZipError),
+    #[error("that file isn't a backup made by this app")]
+    NotABackup,
+    #[error("there are no cards in this deck to study")]
+    NothingToStudy,
 }
 
 pub type Result<T> = std::result::Result<T, StorageError>;
 
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_initial.sql"),
+    include_str!("migrations/0002_study_modes_and_import.sql"),
+];
+
+/// Settings key holding FSRS parameters tuned to this user, as a JSON list of numbers.
+pub const FSRS_PARAMS_SETTING: &str = "fsrs_params";
 
 /// How far ahead a learning card may be shown when nothing else is left.
 pub const LEARN_AHEAD: Millis = 20 * MINUTE;
@@ -137,17 +163,48 @@ impl Collection {
     fn ensure_builtin_note_types(&self) -> Result<()> {
         for nt in NoteType::builtins() {
             self.conn.execute(
-                "INSERT OR IGNORE INTO note_types (id, name, fields, templates, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, 0)",
+                "INSERT OR IGNORE INTO note_types (id, name, kind, fields, templates, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0)",
                 params![
                     nt.id,
                     nt.name,
+                    kind_to_i64(nt.kind),
                     serde_json::to_string(&nt.fields)?,
                     serde_json::to_string(&nt.templates)?
                 ],
             )?;
         }
         Ok(())
+    }
+
+    /// Add a note type (used by Anki import).
+    pub fn create_note_type(&self, nt: &NoteType, now: Millis) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO note_types (id, name, kind, fields, templates, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                nt.id,
+                nt.name,
+                kind_to_i64(nt.kind),
+                serde_json::to_string(&nt.fields)?,
+                serde_json::to_string(&nt.templates)?,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The scheduler for a deck: its target recall, with FSRS parameters tuned to this
+    /// user when they have been (see [`Collection::tune_fsrs`]).
+    pub fn scheduler(&self, deck: &Deck) -> Result<Scheduler> {
+        let retention = deck.settings.desired_retention;
+        if let Some(json) = self.setting(FSRS_PARAMS_SETTING)?
+            && let Ok(params) = serde_json::from_str::<Vec<f32>>(&json)
+            && let Ok(s) = Scheduler::with_parameters(&params, retention)
+        {
+            return Ok(s);
+        }
+        Ok(Scheduler::new(retention))
     }
 
     // ---- settings --------------------------------------------------------------------
@@ -300,7 +357,7 @@ impl Collection {
     fn new_quota(&self, deck: &Deck, w: DayWindow) -> Result<u32> {
         let introduced: u32 = self.conn.query_row(
             "SELECT COUNT(DISTINCT r.card_id) FROM review_log r JOIN cards c ON c.id = r.card_id
-             WHERE c.deck_id = ?1 AND r.prev_state = 0 AND r.at >= ?2 AND r.at < ?3",
+             WHERE c.deck_id = ?1 AND r.mode = 'srs' AND r.prev_state = 0 AND r.at >= ?2 AND r.at < ?3",
             params![deck.id, w.day_start, w.day_end],
             |r| r.get(0),
         )?;
@@ -311,7 +368,8 @@ impl Collection {
 
     pub fn note_types(&self) -> Result<Vec<NoteType>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, fields, templates FROM note_types WHERE deleted_at IS NULL ORDER BY id",
+            "SELECT id, name, fields, templates, kind FROM note_types WHERE deleted_at IS NULL
+             ORDER BY updated_at, name",
         )?;
         let rows = stmt.query_map([], note_type_from_row)?;
         rows.map(|r| r?).collect()
@@ -320,7 +378,7 @@ impl Collection {
     pub fn note_type(&self, id: &str) -> Result<NoteType> {
         self.conn
             .query_row(
-                "SELECT id, name, fields, templates FROM note_types WHERE id = ?1 AND deleted_at IS NULL",
+                "SELECT id, name, fields, templates, kind FROM note_types WHERE id = ?1 AND deleted_at IS NULL",
                 [id],
                 note_type_from_row,
             )
@@ -342,38 +400,8 @@ impl Collection {
         self.deck(deck_id)?;
         let nt = self.note_type(note_type_id)?;
         let fields = self.check_fields(&nt, fields)?;
-        let ords = nt.card_ords(&fields);
-        if ords.is_empty() {
-            return Err(StorageError::EmptyNote);
-        }
-        let note = Note {
-            id: new_id(),
-            deck_id: deck_id.to_string(),
-            note_type_id: nt.id.clone(),
-            fields,
-            tags: clean_tags(tags),
-            source_ref,
-            created_at: now,
-            updated_at: now,
-        };
         let tx = self.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO notes (id, deck_id, note_type_id, fields, tags, source_ref, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-            params![
-                note.id,
-                note.deck_id,
-                note.note_type_id,
-                serde_json::to_string(&note.fields)?,
-                serde_json::to_string(&note.tags)?,
-                note.source_ref,
-                now
-            ],
-        )?;
-        for ord in ords {
-            insert_card(&tx, &note, ord, now)?;
-        }
-        index_note(&tx, &note)?;
+        let note = insert_note(&tx, deck_id, &nt, fields, tags, source_ref, now)?;
         tx.commit()?;
         Ok(note)
     }
@@ -408,7 +436,17 @@ impl Collection {
                 now
             ],
         )?;
-        for ord in 0..nt.templates.len() as u32 {
+        // Every card number this note has had or should have (cloze numbers can be sparse).
+        let mut all_ords: Vec<u32> = {
+            let mut stmt = tx.prepare("SELECT template_ord FROM cards WHERE note_id = ?1")?;
+            stmt.query_map([&note.id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        all_ords.extend(&ords);
+        all_ords.extend(0..nt.templates.len() as u32);
+        all_ords.sort_unstable();
+        all_ords.dedup();
+        for ord in all_ords {
             if ords.contains(&ord) {
                 let restored = tx.execute(
                     "UPDATE cards SET deleted_at = NULL, updated_at = ?3
@@ -621,7 +659,8 @@ impl Collection {
         let (front, back) = nt
             .render(&note.fields, card.template_ord)
             .ok_or(StorageError::NotFound("card template"))?;
-        let buttons = Scheduler::new(deck.settings.desired_retention)
+        let buttons = self
+            .scheduler(&deck)?
             .preview(&card.schedule, w.now)?
             .iter()
             .map(|o| ButtonPreview {
@@ -649,7 +688,7 @@ impl Collection {
         let card = self.card(card_id)?;
         let deck = self.deck(&card.deck_id)?;
         let prev = card.schedule;
-        let next = Scheduler::new(deck.settings.desired_retention).answer(&prev, rating, now)?;
+        let next = self.scheduler(&deck)?.answer(&prev, rating, now)?;
         let tx = self.conn.transaction()?;
         Self::set_schedule(&tx, card_id, &next, now)?;
         tx.execute(
@@ -672,6 +711,209 @@ impl Collection {
         )?;
         tx.commit()?;
         Ok(next)
+    }
+
+    /// Undo the most recent spaced repetition answer: the card gets back the schedule it
+    /// had and the review is removed from the log. Returns the card's id, or `None` if
+    /// there is nothing to undo.
+    pub fn undo_last_review(&mut self, now: Millis) -> Result<Option<String>> {
+        let tx = self.conn.transaction()?;
+        let last = tx
+            .query_row(
+                "SELECT r.id, r.card_id, r.rating, r.prev_state, r.prev_due, r.prev_stability,
+                        r.prev_difficulty, r.prev_stability_fast, r.prev_last_review,
+                        c.reps, c.lapses
+                 FROM review_log r JOIN cards c ON c.id = r.card_id
+                 WHERE r.mode = 'srs' ORDER BY r.at DESC, r.id DESC LIMIT 1",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, u8>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, Millis>(4)?,
+                        r.get::<_, Option<f32>>(5)?,
+                        r.get::<_, Option<f32>>(6)?,
+                        r.get::<_, Option<f32>>(7)?,
+                        r.get::<_, Option<Millis>>(8)?,
+                        r.get::<_, u32>(9)?,
+                        r.get::<_, u32>(10)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((log_id, card_id, rating, state, due, st, df, sf, last_review, reps, lapses)) =
+            last
+        else {
+            return Ok(None);
+        };
+        let prev_state = CardState::from_i64(state).unwrap_or(CardState::New);
+        let lapsed = rating == 1 && prev_state == CardState::Review;
+        let memory = match (st, df) {
+            (Some(stability), Some(difficulty)) => Some(Memory {
+                stability,
+                difficulty,
+                stability_fast: sf.unwrap_or(stability),
+            }),
+            _ => None,
+        };
+        let schedule = Schedule {
+            state: prev_state,
+            due,
+            memory,
+            reps: reps.saturating_sub(1),
+            lapses: lapses.saturating_sub(lapsed as u32),
+            last_review,
+        };
+        Self::set_schedule(&tx, &card_id, &schedule, now)?;
+        tx.execute("DELETE FROM review_log WHERE id = ?1", [&log_id])?;
+        tx.commit()?;
+        Ok(Some(card_id))
+    }
+
+    // ---- study modes -------------------------------------------------------------------
+
+    /// What study modes work on for one deck: one item per note (its first card), plus one
+    /// per cloze number for cloze notes, oldest first. Also returns how typed answers in
+    /// this deck are checked.
+    pub fn study_items(&self, deck_id: &str) -> Result<(Vec<StudyItem>, AnswerRules)> {
+        let deck = self.deck(deck_id)?;
+        let types: std::collections::HashMap<String, NoteType> = self
+            .note_types()?
+            .into_iter()
+            .map(|t| (t.id.clone(), t))
+            .collect();
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {NOTE_COLS}, c.id, c.template_ord FROM notes n
+             JOIN cards c ON c.note_id = n.id AND c.deleted_at IS NULL
+             WHERE n.deck_id = ?1 AND n.deleted_at IS NULL
+             ORDER BY n.created_at, n.rowid, c.template_ord"
+        ))?;
+        let rows = stmt.query_map([deck_id], |r| {
+            let note = note_from_row(r)?;
+            Ok((note, r.get::<_, String>(8)?, r.get::<_, u32>(9)?))
+        })?;
+        let mut items = Vec::new();
+        let mut last_note = String::new();
+        for row in rows {
+            let (note, card_id, ord) = row?;
+            let note = note?;
+            let Some(nt) = types.get(&note.note_type_id) else {
+                continue;
+            };
+            let cloze = nt.kind == study_core::NoteKind::Cloze;
+            if !cloze && note.id == last_note {
+                continue;
+            }
+            last_note = note.id.clone();
+            let Some((prompt, answer)) = nt.render(&note.fields, ord) else {
+                continue;
+            };
+            let answer_text = nt.answer_text(&note.fields, ord).unwrap_or_default();
+            items.push(StudyItem {
+                card_id,
+                prompt,
+                answer,
+                answer_text,
+            });
+        }
+        let rules = AnswerRules {
+            language: deck.settings.language,
+            strict: deck.settings.strict_answers,
+        };
+        Ok((items, rules))
+    }
+
+    /// Log study mode answers. They show in history but don't change schedules: only
+    /// spaced repetition ratings do.
+    pub fn record_study_answers(
+        &mut self,
+        mode: &str,
+        answers: &[(String, bool)],
+        now: Millis,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for (card_id, correct) in answers {
+            let Some(card) = tx
+                .query_row(
+                    &format!("SELECT {CARD_COLS} FROM cards WHERE id = ?1"),
+                    [card_id],
+                    card_from_row,
+                )
+                .optional()?
+            else {
+                continue;
+            };
+            let s = card?.schedule;
+            tx.execute(
+                "INSERT INTO review_log (id, card_id, at, rating, mode, elapsed_ms, prev_state, prev_due,
+                        prev_stability, prev_difficulty, prev_stability_fast, prev_last_review)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    new_id(),
+                    card_id,
+                    now,
+                    if *correct { 3 } else { 1 },
+                    mode,
+                    s.state.as_i64(),
+                    s.due,
+                    s.memory.map(|m| m.stability),
+                    s.memory.map(|m| m.difficulty),
+                    s.memory.map(|m| m.stability_fast),
+                    s.last_review
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Save accepted drafts as notes in a deck. Returns how many notes were made.
+    pub fn add_drafts(
+        &mut self,
+        deck_id: &str,
+        note_type_id: &str,
+        drafts: &[Draft],
+        now: Millis,
+    ) -> Result<u32> {
+        self.deck(deck_id)?;
+        let nt = self.note_type(note_type_id)?;
+        let (f1, f2) = (
+            nt.fields.first().cloned().unwrap_or_else(|| "Front".into()),
+            nt.fields.get(1).cloned().unwrap_or_else(|| "Back".into()),
+        );
+        let mut checked = Vec::new();
+        // A draft with nothing on its front is unfinished, even if a reverse card could
+        // be made from its back.
+        for d in drafts
+            .iter()
+            .filter(|d| d.include && !study_core::side_is_empty(&d.front))
+        {
+            let mut fields = Fields::new();
+            fields.insert(f1.clone(), d.front.clone());
+            fields.insert(f2.clone(), d.back.clone());
+            checked.push((self.check_fields(&nt, fields)?, d));
+        }
+        let tx = self.conn.transaction()?;
+        let mut n = 0;
+        for (fields, d) in checked {
+            match insert_note(
+                &tx,
+                deck_id,
+                &nt,
+                fields,
+                d.tags.clone(),
+                d.source.clone(),
+                now,
+            ) {
+                Ok(_) => n += 1,
+                Err(StorageError::EmptyNote) => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        tx.commit()?;
+        Ok(n)
     }
 
     pub fn review_count(&self, card_id: &str) -> Result<u32> {
@@ -736,7 +978,7 @@ impl Collection {
     }
 }
 
-fn migrate(conn: &mut Connection) -> Result<()> {
+pub(crate) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if version > MIGRATIONS.len() as i64 {
         return Err(StorageError::TooNew(version));
@@ -767,6 +1009,57 @@ fn clean_tags(tags: Vec<String>) -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+pub(crate) fn kind_to_i64(k: study_core::NoteKind) -> i64 {
+    match k {
+        study_core::NoteKind::Standard => 0,
+        study_core::NoteKind::Cloze => 1,
+    }
+}
+
+/// Insert a note and its cards inside a transaction. Fields must already be checked.
+pub(crate) fn insert_note(
+    tx: &Transaction,
+    deck_id: &str,
+    nt: &NoteType,
+    fields: Fields,
+    tags: Vec<String>,
+    source_ref: Option<String>,
+    now: Millis,
+) -> Result<Note> {
+    let ords = nt.card_ords(&fields);
+    if ords.is_empty() {
+        return Err(StorageError::EmptyNote);
+    }
+    let note = Note {
+        id: new_id(),
+        deck_id: deck_id.to_string(),
+        note_type_id: nt.id.clone(),
+        fields,
+        tags: clean_tags(tags),
+        source_ref,
+        created_at: now,
+        updated_at: now,
+    };
+    tx.execute(
+        "INSERT INTO notes (id, deck_id, note_type_id, fields, tags, source_ref, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        params![
+            note.id,
+            note.deck_id,
+            note.note_type_id,
+            serde_json::to_string(&note.fields)?,
+            serde_json::to_string(&note.tags)?,
+            note.source_ref,
+            now
+        ],
+    )?;
+    for ord in ords {
+        insert_card(tx, &note, ord, now)?;
+    }
+    index_note(tx, &note)?;
+    Ok(note)
 }
 
 fn insert_card(tx: &Transaction, note: &Note, ord: u32, now: Millis) -> Result<()> {
@@ -814,10 +1107,16 @@ fn deck_from_row(r: &Row) -> rusqlite::Result<Result<Deck>> {
 fn note_type_from_row(r: &Row) -> rusqlite::Result<Result<NoteType>> {
     let fields: String = r.get(2)?;
     let templates: String = r.get(3)?;
+    let kind: i64 = r.get(4)?;
     Ok((|| {
         Ok(NoteType {
             id: r.get(0)?,
             name: r.get(1)?,
+            kind: if kind == 1 {
+                study_core::NoteKind::Cloze
+            } else {
+                study_core::NoteKind::Standard
+            },
             fields: serde_json::from_str(&fields)?,
             templates: serde_json::from_str(&templates)?,
         })

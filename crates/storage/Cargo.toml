@@ -11,8 +11,11 @@ study-srs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["backup"] }
 sha2.workspace = true
+study-modes.workspace = true
+study-import.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

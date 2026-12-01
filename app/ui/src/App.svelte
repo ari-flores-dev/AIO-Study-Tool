@@ -2,14 +2,23 @@
   import { api, errorText, type AppInfo } from "./lib/api";
   import DeckList from "./lib/DeckList.svelte";
   import DeckView from "./lib/DeckView.svelte";
+  import Import from "./lib/Import.svelte";
+  import ModeSession from "./lib/ModeSession.svelte";
+  import Review from "./lib/Review.svelte";
   import Settings from "./lib/Settings.svelte";
+  import Stats from "./lib/Stats.svelte";
   import Study from "./lib/Study.svelte";
+  import type { Mode } from "./lib/api";
 
   type View =
     | { name: "decks" }
     | { name: "deck"; id: string }
     | { name: "study"; deckId: string | null; from: View }
-    | { name: "settings" };
+    | { name: "settings" }
+    | { name: "stats"; deckId: string | null; deckName: string | null; from: View }
+    | { name: "mode"; deckId: string; deckName: string; mode: Mode; from: View }
+    | { name: "import" }
+    | { name: "review"; jobId: string };
 
   let view: View = $state({ name: "decks" });
   let info: AppInfo | null = $state(null);
@@ -33,6 +42,8 @@
 <header class="bar">
   <button class="link brand" onclick={() => (view = { name: "decks" })}>AIO Study Tool</button>
   <span class="spacer"></span>
+  <button class="link" onclick={() => (view = { name: "import" })}>Import</button>
+  <button class="link" onclick={() => (view = { name: "stats", deckId: null, deckName: null, from: view })}>Stats</button>
   <button class="link" onclick={() => (view = { name: "settings" })}>Settings</button>
 </header>
 
@@ -42,17 +53,40 @@
   {#if view.name === "decks"}
     <DeckList
       onopen={(id) => (view = { name: "deck", id })}
-      onstudy={(deckId) => (view = { name: "study", deckId, from: { name: "decks" } })} />
+      onstudy={(deckId) => (view = { name: "study", deckId, from: { name: "decks" } })}
+      onimport={() => (view = { name: "import" })} />
   {:else if view.name === "deck"}
-    {#key view.id}
+    {@const here = view}
+    {#key here.id}
       <DeckView
-        deckId={view.id}
+        deckId={here.id}
         onback={() => (view = { name: "decks" })}
-        onstudy={(deckId) => (view = { name: "study", deckId, from: view })} />
+        onstudy={(deckId) => (view = { name: "study", deckId, from: here })}
+        onmode={(mode, deckName) => (view = { name: "mode", deckId: here.id, deckName, mode, from: here })}
+        onstats={(deckName) => (view = { name: "stats", deckId: here.id, deckName, from: here })} />
     {/key}
   {:else if view.name === "study"}
     {@const from = view.from}
     <Study deckId={view.deckId} onexit={() => (view = from)} />
+  {:else if view.name === "stats"}
+    {@const from = view.from}
+    {#key view.deckId}
+      <Stats deckId={view.deckId} deckName={view.deckName} onback={() => (view = from)} />
+    {/key}
+  {:else if view.name === "mode"}
+    {@const from = view.from}
+    {#key view}
+      <ModeSession deckId={view.deckId} deckName={view.deckName} mode={view.mode} onexit={() => (view = from)} />
+    {/key}
+  {:else if view.name === "import"}
+    <Import onreview={(jobId) => (view = { name: "review", jobId })} ondecks={() => (view = { name: "decks" })} />
+  {:else if view.name === "review"}
+    {#key view.jobId}
+      <Review
+        jobId={view.jobId}
+        ondone={(id) => (view = { name: "deck", id })}
+        onback={() => (view = { name: "import" })} />
+    {/key}
   {:else if view.name === "settings" && info}
     <Settings {info} onback={() => (view = { name: "decks" })} onchange={loadInfo} />
   {/if}

@@ -1,15 +1,35 @@
 <script lang="ts">
-  import { api, errorText, type DeckSummary, type Note, type NoteType } from "./api";
+  import { api, errorText, LANGUAGES, type DeckSummary, type Language, type Mode, type Note, type NoteType } from "./api";
   import { sidePreview } from "./format";
   import NoteEditor from "./NoteEditor.svelte";
 
-  let { deckId, onback, onstudy }: { deckId: string; onback: () => void; onstudy: (id: string) => void } = $props();
+  let {
+    deckId,
+    onback,
+    onstudy,
+    onmode,
+    onstats,
+  }: {
+    deckId: string;
+    onback: () => void;
+    onstudy: (id: string) => void;
+    onmode: (mode: Mode, deckName: string) => void;
+    onstats: (deckName: string) => void;
+  } = $props();
 
-  let summary: DeckSummary | null = $state(null);
+  const modes: { mode: Mode; label: string }[] = [
+    { mode: "flashcards", label: "Flashcards" },
+    { mode: "learn", label: "Learn" },
+    { mode: "write", label: "Write" },
+    { mode: "match", label: "Match" },
+    { mode: "test", label: "Test" },
+  ];
+
+  let summary = $state<DeckSummary | null>(null);
   let notes: Note[] = $state([]);
   let noteTypes: NoteType[] = $state([]);
   let filter = $state("");
-  let editing: Note | "new" | null = $state(null);
+  let editing = $state<Note | "new" | null>(null);
   let showSettings = $state(false);
   let confirmDelete = $state<string | null>(null);
   let error = $state("");
@@ -19,6 +39,8 @@
   let description = $state("");
   let retention = $state(90);
   let newPerDay = $state(20);
+  let language = $state<Language | null>(null);
+  let strict = $state(false);
 
   async function load() {
     try {
@@ -31,6 +53,8 @@
         description = summary.deck.description;
         retention = Math.round(summary.deck.settings.desired_retention * 100);
         newPerDay = summary.deck.settings.new_per_day;
+        language = summary.deck.settings.language;
+        strict = summary.deck.settings.strict_answers;
       }
     } catch (e) {
       error = errorText(e);
@@ -53,6 +77,8 @@
       await api.updateDeck(deckId, name, description, {
         desired_retention: retention / 100,
         new_per_day: newPerDay,
+        language,
+        strict_answers: strict,
       });
       showSettings = false;
       await load();
@@ -111,6 +137,15 @@
       {summary.total_cards} cards · {summary.new_today} new today · {summary.learning} learning · {summary.review} to review
     </p>
   {/if}
+  {#if summary && summary.total_cards > 0}
+    <div class="row modes" role="group" aria-label="Study modes (practice; doesn't change review dates)">
+      {#each modes as m (m.mode)}
+        <button onclick={() => onmode(m.mode, summary!.deck.name)}>{m.label}</button>
+      {/each}
+      <span class="spacer"></span>
+      <button class="link" onclick={() => onstats(summary!.deck.name)}>Stats</button>
+    </div>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#if showSettings}
@@ -124,7 +159,19 @@
           <span class="muted small">Higher means more reviews and fewer forgotten cards. 90% suits most people.</span>
         </label>
         <label>New cards per day <input type="number" min="0" max="9999" bind:value={newPerDay} /></label>
+        <label>
+          Answer language
+          <select bind:value={language}>
+            <option value={null}>Not set</option>
+            {#each LANGUAGES as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+          </select>
+          <span class="muted small">Used when checking typed answers, e.g. accents, tones or kana.</span>
+        </label>
       </div>
+      <label class="check">
+        <span><input type="checkbox" bind:checked={strict} /> Strict typed answers</span>
+        <span class="muted small">Accents, tones and small typos must be exact.</span>
+      </label>
       <div class="row">
         {#if confirmDelete === "deck"}
           <span>Delete this deck and all its cards?</span>
@@ -191,6 +238,7 @@
   .settings label { display: flex; flex-direction: column; gap: 0.25rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
   .small { font-size: 0.85rem; }
+  .modes { gap: 0.4rem; }
   .notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
   .note { display: flex; gap: 0.5rem; align-items: center; padding: 0.6rem 0.8rem; }
   .text { flex: 1; min-width: 0; }

@@ -12,5 +12,7 @@ export default defineConfig({
     outDir: "../dist",
     emptyOutDir: true,
     target: "es2022",
+    // pdf.js is one ~500 kB chunk, loaded only when a PDF is opened.
+    chunkSizeWarningLimit: 700,
   },
 });

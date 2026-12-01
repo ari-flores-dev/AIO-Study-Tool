@@ -83,6 +83,13 @@
       </label>
     {/if}
   </div>
+  {#if noteType?.kind === "cloze"}
+    <p class="muted hint">
+      Wrap words to hide in <code>{"{{c1::...}}"}</code>. Each number makes one card, e.g.
+      <code>{"{{c1::ATP}} is made in the {{c2::mitochondria}}"}</code>. Add a hint after two colons:
+      <code>{"{{c1::ATP::molecule}}"}</code>.
+    </p>
+  {/if}
   <div class="sides">
     {#each noteType?.fields ?? [] as f (f)}
       {#if fields[f]}

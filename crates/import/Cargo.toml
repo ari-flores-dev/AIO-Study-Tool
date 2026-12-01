@@ -1,0 +1,20 @@
+[package]
+name = "study-import"
+description = "Turns outside material into draft cards: CSV and Quizlet text, Anki packages, PDF text and photos (with offline OCR). Parses bytes; storage writes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+study-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+rusqlite = { workspace = true, features = ["serialize"] }
+zip.workspace = true
+ruzstd.workspace = true
+csv.workspace = true
+image.workspace = true
+ocrs.workspace = true
+rten.workspace = true
+rten-tensor.workspace = true

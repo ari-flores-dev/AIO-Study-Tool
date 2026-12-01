@@ -5,12 +5,13 @@
 
   let { deckId, onexit }: { deckId: string | null; onexit: () => void } = $props();
 
-  let current: StudyCard | null = $state(null);
+  let current = $state<StudyCard | null>(null);
   let revealed = $state(false);
   let done = $state(false);
   let reviewed = $state(0);
   let error = $state("");
   let busy = $state(false);
+  let notice = $state("");
   let shownAt = 0;
   let revealButton: HTMLButtonElement | undefined = $state();
   let goodButton: HTMLButtonElement | undefined = $state();
@@ -42,7 +43,26 @@
     try {
       await api.answerCard(current.card.id, rating, Math.round(performance.now() - shownAt));
       reviewed += 1;
+      notice = "";
       await next();
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  // Only answers from this sitting can be undone, so an old review isn't changed by surprise.
+  async function undo() {
+    if (busy || reviewed === 0) return;
+    busy = true;
+    error = "";
+    try {
+      if (await api.undoReview()) {
+        reviewed -= 1;
+        notice = "Last answer undone. That card is back in the queue.";
+        await next();
+      }
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -53,6 +73,11 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.key === "Escape") return onexit();
+    if ((e.key === "z" && (e.ctrlKey || e.metaKey)) || (e.key === "u" && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+      e.preventDefault();
+      undo();
+      return;
+    }
     if (!current) return;
     if (!revealed && (e.key === " " || e.key === "Enter")) {
       e.preventDefault();
@@ -70,8 +95,10 @@
   <div class="row">
     <button class="link" onclick={onexit}>← Back</button>
     <span class="spacer"></span>
+    <button class="link" onclick={undo} disabled={busy || reviewed === 0} aria-keyshortcuts="U Control+Z">Undo <kbd>U</kbd></button>
     <span class="muted" aria-live="polite">{reviewed} reviewed</span>
   </div>
+  {#if notice}<p class="muted notice" role="status">{notice}</p>{/if}
   <h1 id="study-title" class="sr-only">Study</h1>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -147,4 +174,5 @@
   .easy { border-color: var(--easy); color: var(--easy); }
   kbd { font-size: 0.7rem; color: var(--muted); font-family: inherit; }
   .finished { text-align: center; padding: 2rem; }
+  .notice { margin: 0; text-align: center; }
 </style>

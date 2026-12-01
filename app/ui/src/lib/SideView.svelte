@@ -1,13 +1,16 @@
 <script lang="ts">
   import { mediaUrl, type Side } from "./api";
+  import CroppedImage from "./CroppedImage.svelte";
 
-  let { side, label }: { side: Side; label: string } = $props();
+  let { side, label, compact = false }: { side: Side; label: string; compact?: boolean } = $props();
 </script>
 
-<div class="side" role="group" aria-label={label}>
+<div class="side" class:compact role="group" aria-label={label}>
   {#each side as block, i (i)}
     {#if block.kind === "text"}
       <p class="text">{block.text}</p>
+    {:else if block.kind === "image" && block.crop}
+      <CroppedImage src={mediaUrl(block.media)} alt={block.alt ?? ""} crop={block.crop} maxHeight={compact ? "8rem" : "45vh"} />
     {:else if block.kind === "image"}
       <!-- The description is for screen readers only, so it can't give away the answer. -->
       <img src={mediaUrl(block.media)} alt={block.alt ?? ""} />
@@ -40,5 +43,7 @@
     object-fit: contain;
   }
   .caption { margin: 0; font-size: 0.95rem; }
+  .compact .text { font-size: 1.05rem; }
+  .compact img { max-height: 8rem; }
   audio { width: min(100%, 22rem); }
 </style>
