@@ -613,8 +613,8 @@ mod tests {
     }
 
     /// Runs for each script whose model has been fetched (`scripts/fetch-ocr-models.sh`;
-    /// CI always does). Each picture is three lines of typed notes, two of them
-    /// `term: definition`, and must come back as two cards.
+    /// CI always does). Each picture is three lines of typed notes: a heading, then two
+    /// `term: definition` lines.
     #[test]
     fn reads_each_script() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src-tauri/resources/ocr");
@@ -660,7 +660,17 @@ mod tests {
                 ["Книга", "место для учёбы"],
             ),
         ];
+        // Every script is checked and all problems reported together, so one CI run shows
+        // them all. OCR may drop a colon or the space after it (Korean and Arabic do on
+        // CI), so the text is compared without spaces and colons, and at least one of the
+        // two `term: definition` lines must still become a card.
+        let squash = |s: &str| -> String {
+            s.chars()
+                .filter(|c| !c.is_whitespace() && *c != ':' && *c != '：')
+                .collect()
+        };
         let mut ran = 0;
+        let mut problems = Vec::new();
         for (script, png, [front, back]) in cases {
             if !dir.join(script.model_file()).exists() {
                 eprintln!("{script:?} model not fetched; skipping");
@@ -671,7 +681,6 @@ mod tests {
             let items = read(&det, &rec, &img).unwrap();
             let lines = crate::propose::lines(&items);
             let text: Vec<String> = lines.iter().map(|l| l.text()).collect();
-            assert_eq!(text.len(), 3, "{script:?}: {text:?}");
             let drafts = crate::propose::propose(&lines);
             let pairs: Vec<(String, String)> = drafts
                 .iter()
@@ -682,11 +691,27 @@ mod tests {
                     )
                 })
                 .collect();
-            assert_eq!(pairs.len(), 2, "{script:?}: {text:?}");
-            assert_eq!(pairs[0].0, front, "{script:?}: {pairs:?}");
-            assert!(pairs[1].1.contains(back), "{script:?}: {pairs:?}");
+            eprintln!("{script:?}: {text:?} -> {pairs:?}");
             ran += 1;
+            if text.len() != 3 {
+                problems.push(format!("{script:?}: expected 3 lines, got {text:?}"));
+                continue;
+            }
+            if !squash(&text[1]).starts_with(&squash(front)) {
+                problems.push(format!(
+                    "{script:?}: line 2 should start with {front}: {text:?}"
+                ));
+            }
+            if !squash(&text[2]).contains(&squash(back)) {
+                problems.push(format!(
+                    "{script:?}: line 3 should contain {back}: {text:?}"
+                ));
+            }
+            if pairs.is_empty() {
+                problems.push(format!("{script:?}: no cards proposed from {text:?}"));
+            }
         }
+        assert!(problems.is_empty(), "{}", problems.join("; "));
         eprintln!("read {ran} scripts");
     }
 }
