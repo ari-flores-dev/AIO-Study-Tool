@@ -34,7 +34,14 @@
   }
   load();
 
-  const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  /** A picked file's name for titles. Phones may only give an opaque URL, hence the fallback. */
+  async function fileName(path: string, fallback: string) {
+    try {
+      return (await api.pickedName(path)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
 
   // ---- CSV and Quizlet ----
   let text = $state("");
@@ -52,7 +59,7 @@
       text = await api.readTextFile(path);
       opts = await api.sniffText(text);
       map = { front: 0, back: 1, tags: null };
-      panel = { kind: "text", source: "csv", name: baseName(path) };
+      panel = { kind: "text", source: "csv", name: await fileName(path, "Spreadsheet") };
     } catch (e) {
       error = errorText(e);
     }
@@ -113,10 +120,11 @@
     error = "";
     const path = await open({ multiple: false, filters: [{ name: "Anki deck", extensions: ["apkg", "colpkg"] }] });
     if (typeof path !== "string") return;
-    panel = { kind: "anki", name: baseName(path), report: null };
+    const name = await fileName(path, "Anki deck");
+    panel = { kind: "anki", name, report: null };
     try {
       const report = await api.importAnki(path);
-      panel = { kind: "anki", name: baseName(path), report };
+      panel = { kind: "anki", name, report };
     } catch (e) {
       error = errorText(e);
       panel = { kind: "none" };
@@ -128,7 +136,7 @@
     error = "";
     const path = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (typeof path !== "string") return;
-    const name = baseName(path);
+    const name = await fileName(path, "PDF");
     cancelled = false;
     panel = { kind: "reading", name, done: 0, total: 0, drafts: 0, note: "Opening…" };
     try {
@@ -180,19 +188,20 @@
     const list = typeof paths === "string" ? [paths] : (paths ?? []);
     if (list.length === 0) return;
     cancelled = false;
-    const name = list.length === 1 ? baseName(list[0]!) : `${list.length} photos`;
+    const names = await Promise.all(list.map((p, i) => fileName(p, `Photo ${i + 1}`)));
+    const name = list.length === 1 ? names[0]! : `${list.length} photos`;
     panel = { kind: "reading", name, done: 0, total: list.length, drafts: 0, note: "" };
     try {
       const job = await api.createImportJob("photos", name);
       const failed: string[] = [];
-      for (const p of list) {
+      for (const [i, p] of list.entries()) {
         if (cancelled) break;
-        panel.note = `Reading ${baseName(p)}…`;
+        panel.note = `Reading ${names[i]}…`;
         try {
           const r = await api.addImagePage(job.id, await api.readFileBytes(p));
           panel.drafts += r.drafts;
         } catch (e) {
-          failed.push(`${baseName(p)}: ${errorText(e)}`);
+          failed.push(`${names[i]}: ${errorText(e)}`);
         }
         panel.done += 1;
       }

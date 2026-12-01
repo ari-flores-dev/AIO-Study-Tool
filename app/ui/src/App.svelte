@@ -33,18 +33,66 @@
   }
   loadInfo();
 
+  // Phones have a system back button (Android) or swipe (iOS webview history). Keep one
+  // history entry pushed while away from the deck list, and treat "back" as going up a level.
+  let historyEntry = false;
+  $effect(() => {
+    if (view.name !== "decks" && !historyEntry) {
+      history.pushState({ aio: true }, "");
+      historyEntry = true;
+    }
+  });
+  function parentOf(v: View): View {
+    switch (v.name) {
+      case "study":
+      case "stats":
+      case "mode":
+        return v.from;
+      case "review":
+        return { name: "import" };
+      default:
+        return { name: "decks" };
+    }
+  }
+  function onpopstate() {
+    historyEntry = false;
+    // A dialog that's open handles back itself by closing.
+    if (view.name !== "decks") view = parentOf(view);
+  }
+
+  const tabs = [
+    { name: "decks", label: "Decks", go: (): View => ({ name: "decks" }) },
+    { name: "import", label: "Import", go: (): View => ({ name: "import" }) },
+    { name: "stats", label: "Stats", go: (): View => ({ name: "stats", deckId: null, deckName: null, from: view }) },
+    { name: "settings", label: "Settings", go: (): View => ({ name: "settings" }) },
+  ] as const;
+  function current(tab: string) {
+    if (tab === "decks") return view.name === "decks" || view.name === "deck";
+    if (tab === "import") return view.name === "import" || view.name === "review";
+    if (tab === "stats") return view.name === "stats" && view.deckId === null;
+    return view.name === tab;
+  }
+
   async function answerCrashQuestion(enabled: boolean) {
     await api.setCrashReports(enabled);
     await loadInfo();
   }
 </script>
 
-<header class="bar">
+<svelte:window {onpopstate} />
+
+<header class="bar" class:focus={view.name === "study" || view.name === "mode"}>
   <button class="link brand" onclick={() => (view = { name: "decks" })}>AIO Study Tool</button>
   <span class="spacer"></span>
-  <button class="link" onclick={() => (view = { name: "import" })}>Import</button>
-  <button class="link" onclick={() => (view = { name: "stats", deckId: null, deckName: null, from: view })}>Stats</button>
-  <button class="link" onclick={() => (view = { name: "settings" })}>Settings</button>
+  <nav class="tabs" aria-label="Main">
+    {#each tabs as t (t.name)}
+      <button
+        class="link tab"
+        class:desk-hidden={t.name === "decks"}
+        aria-current={current(t.name) ? "page" : undefined}
+        onclick={() => (view = t.go())}>{t.label}</button>
+    {/each}
+  </nav>
 </header>
 
 <main>
@@ -120,8 +168,39 @@
     top: 0;
     z-index: 1;
   }
+  .bar { padding-top: max(0.5rem, env(safe-area-inset-top)); padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
   .brand { font-weight: 700; font-size: 1.05rem; color: var(--text); }
-  main { padding: 1rem; max-width: 64rem; margin: 0 auto; }
+  .tabs { display: flex; gap: 0.25rem; }
+  .tab { min-height: 2.75rem; padding: 0.25rem 0.6rem; }
+  .tab[aria-current="page"] { font-weight: 600; }
+  .desk-hidden { display: none; }
+  main {
+    padding: 1rem max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    max-width: 64rem;
+    margin: 0 auto;
+  }
+
+  /* Phones: the main sections move to a tab bar at the bottom, within thumb reach. */
+  @media (max-width: 40rem) {
+    .tabs {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      justify-content: space-around;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) max(0.25rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+    }
+    .tab { flex: 1; min-height: 3rem; color: var(--muted); border-radius: 8px; }
+    .tab[aria-current="page"] { color: var(--accent); background: var(--surface-2); }
+    .desk-hidden { display: inline-block; }
+    main { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+    /* While studying, the screen is the card; Back leaves. */
+    .focus .tabs { display: none; }
+    .focus + main { padding-bottom: 0; }
+  }
   .backdrop {
     position: fixed;
     inset: 0;

@@ -43,7 +43,10 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
+/* No double-tap zoom delay on phones; pinch zoom still works. */
+button, a, input, select, textarea, label { touch-action: manipulation; }
 h1, h2, h3 { line-height: 1.25; margin: 0 0 0.5rem; }
 h1 { font-size: 1.5rem; }
 h2 { font-size: 1.2rem; }
@@ -59,10 +62,13 @@ button {
   padding: 0.45rem 0.9rem;
   min-height: 2.5rem;
 }
-button:hover:not(:disabled) { background: var(--surface-2); }
+@media (hover: hover) {
+  button:hover:not(:disabled) { background: var(--surface-2); }
+}
+button:active:not(:disabled) { background: var(--surface-2); }
 button:disabled { opacity: 0.55; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+button.primary:hover:not(:disabled), button.primary:active:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 button.danger { color: var(--danger); }
 button.link { border: none; background: none; padding: 0.25rem 0.4rem; min-height: auto; color: var(--accent); }
 
@@ -91,6 +97,11 @@ textarea { resize: vertical; min-height: 3.2rem; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* Touch screens: keyboard shortcut hints mean nothing without a keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  kbd { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

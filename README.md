@@ -2,10 +2,10 @@
 
 A study app that brings together Anki-style spaced repetition, Quizlet-style study modes and
 Duolingo-style lesson paths, for language learning and for premed and medical school.
-Built with Rust and Tauri 2, for Windows, macOS and Linux first, then iOS and Android.
+Built with Rust and Tauri 2, for Windows, macOS, Linux, iOS and Android.
 
 Milestones 1 to 4 are built: spaced repetition, study modes and import. AI, lessons and
-mobile come next.
+store releases on phones come next. The app already builds for iOS and Android.
 
 ![Studying an image card](docs/screenshots/study.png)
 
@@ -92,6 +92,31 @@ npm run tauri dev        # run the app with hot reload
 npm run tauri build      # build an installer for this OS
 ```
 
+### iOS and Android
+
+The same app runs on phones through Tauri's mobile support. On phones the main sections move
+to a tab bar at the bottom, the answer buttons sit under your thumb, tapping a card shows
+the answer, and the system back button goes up a level. Files picked on a phone come back as
+`content://` (Android) or `file://` (iOS) URLs, so the Rust side opens them through the fs
+plugin (`app/src-tauri/src/picked.rs`) instead of `std::fs`.
+
+Android needs Android Studio (SDK, NDK, Java 17) with `ANDROID_HOME` and `NDK_HOME` set;
+iOS needs a Mac with Xcode and `xcodegen`. Then:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim     # on a Mac
+cd app
+npx tauri android init        # once; writes app/src-tauri/gen/android (not committed)
+npx tauri android dev         # run on an emulator or a phone plugged in by USB
+npx tauri ios init            # once, on a Mac
+npx tauri ios dev
+```
+
+CI builds a debug Android APK (installable for testing) and an iOS simulator build on every
+pull request. Installing on a real iPhone, and store releases, need an Apple Developer
+account and a Play Console upload key.
+
 Checks (the same ones CI runs):
 
 ```sh
@@ -110,6 +135,7 @@ The collection is in the app's data folder (shown in Settings):
 | Windows | `%APPDATA%\com.aiostudytool.app\collection` |
 | macOS | `~/Library/Application Support/com.aiostudytool.app/collection` |
 | Linux | `~/.local/share/com.aiostudytool.app/collection` |
+| Android, iOS | Inside the app's private storage; use Settings > Export collection to copy it out |
 
 ## Roadmap
 
@@ -119,4 +145,4 @@ The collection is in the app's data folder (shown in Settings):
 4. **Import** (done): PDF and photos with offline OCR, Anki, Quizlet and CSV.
 5. AI backend: card generation, explanations and grading, subscriptions.
 6. Lesson paths and starter courses.
-7. Mobile release.
+7. Mobile release (the app already builds for iOS and Android; store release needs signing).

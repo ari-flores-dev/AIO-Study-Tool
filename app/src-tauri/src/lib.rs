@@ -7,6 +7,7 @@
 mod crash;
 mod imports;
 mod media_protocol;
+mod picked;
 mod sessions;
 
 use std::sync::{Arc, Mutex};
@@ -270,31 +271,93 @@ async fn backup_now(state: State<'_, AppState>) -> CmdResult<BackupInfo> {
 /// Restore from a backup (`.sqlite`) or an exported collection (`.zip`). Returns the
 /// automatic backup made just before, so the restore can be undone.
 #[tauri::command]
-async fn restore_backup(path: String, state: State<'_, AppState>) -> CmdResult<BackupInfo> {
+async fn restore_backup(
+    app: tauri::AppHandle,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<BackupInfo> {
     state.sessions.clear();
     with_col(&state, move |c| {
-        c.restore(std::path::Path::new(&path), &stamps().1)
+        let file = picked::local(&app, &path)?;
+        c.restore(file.path(), &stamps().1)
     })
     .await
 }
 
 #[tauri::command]
-async fn export_collection(path: String, state: State<'_, AppState>) -> CmdResult<u64> {
+async fn export_collection(
+    app: tauri::AppHandle,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<u64> {
     with_col(&state, move |c| {
-        c.export_zip(std::path::Path::new(&path), &stamps().1)
+        picked::save(&app, &path, "zip", |p| c.export_zip(p, &stamps().1))
     })
     .await
 }
 
+/// Prototype decks name their images relative to the JSON file, so on phones (where the
+/// picked file is copied out first) only the text comes across.
 #[tauri::command]
 async fn import_prototype_deck(
+    app: tauri::AppHandle,
     path: String,
     state: State<'_, AppState>,
 ) -> CmdResult<ImportReport> {
     with_col(&state, move |c| {
-        c.import_prototype_deck(std::path::Path::new(&path), now_ms())
+        let file = picked::local(&app, &path)?;
+        c.import_prototype_deck(file.path(), now_ms())
     })
     .await
+}
+
+/// The file name of something picked in the file dialog, when it can be told.
+#[tauri::command]
+fn picked_name(path: String) -> Option<String> {
+    picked::display_name(&path)
+}
+
+/// Where the OCR models are loaded from. On Android, bundled resources stay inside the
+/// app package, where the OCR engine can't open them, so they're copied out once per app
+/// version into app data.
+fn ocr_models_dir<R: tauri::Runtime>(
+    app: &tauri::App<R>,
+) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+    let bundled = app
+        .path()
+        .resolve("ocr", tauri::path::BaseDirectory::Resource)?;
+    if !cfg!(target_os = "android") {
+        return Ok(bundled);
+    }
+    let out = app.path().app_data_dir()?.join("ocr");
+    let mut names: Vec<String> = match &app.config().bundle.resources {
+        Some(tauri::utils::config::BundleResources::Map(map)) => map
+            .values()
+            .filter_map(|target| target.strip_prefix("ocr/"))
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    };
+    names.sort();
+    // Copy again when the app is updated or ships different models.
+    let stamp = format!("{}\n{}", app.package_info().version, names.join("\n"));
+    let stamp_file = out.join(".copied");
+    if std::fs::read_to_string(&stamp_file).ok().as_deref() == Some(stamp.as_str()) {
+        return Ok(out);
+    }
+    use tauri_plugin_fs::FsExt;
+    std::fs::create_dir_all(&out)?;
+    for name in names {
+        // A model missing from this build just leaves OCR off, as on desktop.
+        let Ok(bytes) = app.fs().read(bundled.join(&name)) else {
+            continue;
+        };
+        let part = out.join(format!("{name}.part"));
+        std::fs::write(&part, bytes)?;
+        std::fs::rename(&part, out.join(&name))?;
+    }
+    std::fs::write(&stamp_file, stamp)?;
+    Ok(out)
 }
 
 fn percent_decode(s: &str) -> String {
@@ -321,6 +384,7 @@ fn percent_decode(s: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .register_asynchronous_uri_scheme_protocol("media", media_protocol::handle)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -335,9 +399,7 @@ pub fn run() {
                 media: col.media_store(),
                 imports: col.imports_dir(),
             });
-            let ocr_dir = app
-                .path()
-                .resolve("ocr", tauri::path::BaseDirectory::Resource)?;
+            let ocr_dir = ocr_models_dir(app)?;
             let col = Arc::new(Mutex::new(col));
             // Today's backup, in the background so start-up isn't slowed.
             let for_backup = col.clone();
@@ -381,6 +443,7 @@ pub fn run() {
             restore_backup,
             export_collection,
             import_prototype_deck,
+            picked_name,
             sessions::start_session,
             sessions::session_next,
             sessions::session_answer,

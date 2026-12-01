@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
+  import { isMobile } from "./platform";
   import { api, errorText, type DeckSummary } from "./api";
 
   let {
@@ -58,7 +59,7 @@
   <div class="row head">
     <h1 id="decks-title">Decks</h1>
     <span class="spacer"></span>
-    <button onclick={importPrototype}>Import prototype deck…</button>
+    {#if !isMobile}<button onclick={importPrototype}>Import prototype deck…</button>{/if}
     <button onclick={onimport}>Import…</button>
     <button class="primary" onclick={() => onstudy(null)} disabled={dueTotal === 0}>Study all ({dueTotal})</button>
   </div>
@@ -129,4 +130,26 @@
   .rev { color: var(--good); }
   .empty { text-align: center; padding: 2rem; }
   .inline { padding: 0; font-size: inherit; }
+
+  /* Phones: each deck becomes a two-line row, name on top and counts with Study below. */
+  @media (max-width: 40rem) {
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+    table { padding: 0; }
+    tbody tr {
+      display: grid;
+      grid-template-columns: auto auto auto 1fr;
+      align-items: center;
+      column-gap: 1rem;
+      padding: 0.6rem 0.9rem;
+    }
+    tbody tr + tr { border-top: 1px solid var(--border); }
+    td { border-top: none; padding: 0.1rem 0; }
+    td:first-child { grid-column: 1 / -1; }
+    td.num { width: auto; text-align: left; }
+    td.num:last-child { justify-self: end; }
+    .new::before { content: "New "; }
+    .learn::before { content: "Learning "; }
+    .rev::before { content: "Review "; }
+    .num::before { color: var(--muted); font-size: 0.85rem; }
+  }
 </style>

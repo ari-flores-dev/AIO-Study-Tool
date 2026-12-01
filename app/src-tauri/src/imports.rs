@@ -13,9 +13,10 @@ use serde::{Deserialize, Serialize};
 use study_import::delimited::{self, ColumnMap, DelimitedOptions};
 use study_import::{Draft, TextItem, ocr::Ocr, photo, propose};
 use study_storage::{AnkiReport, ImportJob, ImportPage, JobSummary, MediaInfo};
+use tauri::AppHandle;
 use tauri::ipc::{InvokeBody, Request, Response};
 
-use crate::{AppState, CmdResult, now_ms, percent_decode, with_col};
+use crate::{AppState, CmdResult, now_ms, percent_decode, picked, with_col};
 
 /// Largest text file read for CSV / Quizlet import.
 const MAX_TEXT_BYTES: u64 = 20 * 1024 * 1024;
@@ -69,13 +70,14 @@ fn raw_body(req: &Request<'_>) -> CmdResult<Vec<u8>> {
 // ---- CSV and Quizlet ----------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn read_text_file(path: String) -> CmdResult<String> {
+pub async fn read_text_file(app: AppHandle, path: String) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_TEXT_BYTES {
-            return Err("this file is too large to import as text (limit 20 MB)".to_string());
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = picked::read(
+            &app,
+            &path,
+            MAX_TEXT_BYTES,
+            "this file is too large to import as text (limit 20 MB)",
+        )?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     })
     .await
@@ -87,13 +89,14 @@ const MAX_FILE_BYTES: u64 = 500 * 1024 * 1024;
 
 /// A file the user picked, as raw bytes (PDFs and photos for import).
 #[tauri::command]
-pub async fn read_file_bytes(path: String) -> CmdResult<Response> {
+pub async fn read_file_bytes(app: AppHandle, path: String) -> CmdResult<Response> {
     tauri::async_runtime::spawn_blocking(move || {
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_FILE_BYTES {
-            return Err("this file is too large to import (limit 500 MB)".to_string());
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = picked::read(
+            &app,
+            &path,
+            MAX_FILE_BYTES,
+            "this file is too large to import (limit 500 MB)",
+        )?;
         Ok(Response::new(bytes))
     })
     .await
@@ -156,13 +159,18 @@ pub async fn import_text(
 // ---- Anki ---------------------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn import_anki(path: String, state: tauri::State<'_, AppState>) -> CmdResult<AnkiReport> {
+pub async fn import_anki(
+    app: AppHandle,
+    path: String,
+    state: tauri::State<'_, AppState>,
+) -> CmdResult<AnkiReport> {
     let pkg = tauri::async_runtime::spawn_blocking(move || {
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_APKG_BYTES {
-            return Err("this package is too large (limit 2 GB)".to_string());
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = picked::read(
+            &app,
+            &path,
+            MAX_APKG_BYTES,
+            "this package is too large (limit 2 GB)",
+        )?;
         study_import::anki::read_package(&bytes).map_err(|e| e.to_string())
     })
     .await
