@@ -161,6 +161,22 @@ fn split_term(line: &str) -> Option<(String, String)> {
             }
         }
     }
+    // OCR often drops the space after a colon ("사과:과일"). Accept a bare colon between
+    // letters, but not in times (10:30) or links (https://).
+    if let Some((t, d)) = line.split_once(':') {
+        let (t, d) = (t.trim(), d.trim());
+        let letter_before = t.chars().last().is_some_and(char::is_alphabetic);
+        let letter_after = d.chars().next().is_some_and(char::is_alphabetic);
+        if letter_before
+            && letter_after
+            && t.split_whitespace().count() <= 8
+            && t.chars().count() <= 80
+            && !is_q_label(t)
+            && !is_a_label(t)
+        {
+            return Some((t.to_string(), d.to_string()));
+        }
+    }
     None
 }
 
@@ -322,6 +338,21 @@ mod tests {
 
     fn p(s: &str) -> Vec<(String, String)> {
         pairs(&propose(&lines_from_text(s)))
+    }
+
+    #[test]
+    fn colon_without_space_from_ocr() {
+        let got = p("한국어 단어\n사과:과일의 한 종류\n학교:공부하는 곳");
+        assert_eq!(
+            got,
+            vec![
+                ("사과".to_string(), "과일의 한 종류".to_string()),
+                ("학교".to_string(), "공부하는 곳".to_string()),
+            ]
+        );
+        // Times and links are not term/definition pairs.
+        assert!(split_term("Meeting at 10:30").is_none());
+        assert!(split_term("https://example.com").is_none());
     }
 
     #[test]
