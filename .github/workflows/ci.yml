@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    name: Lint and test (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux webview libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      # Offline OCR models (bundled into the installers; the build checks they're there).
+      - uses: actions/cache@v4
+        with:
+          path: app/src-tauri/resources/ocr/*.onnx
+          key: ocr-models-${{ hashFiles('scripts/fetch-ocr-models.sh') }}
+      - name: Fetch OCR models
+        shell: bash
+        run: bash scripts/fetch-ocr-models.sh
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Frontend type check and build
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  build:
+    name: Desktop build (${{ matrix.os }})
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux webview libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev
+      - uses: dtolnay/rust-toolchain@stable
+      # Offline OCR models (bundled into the installers; the build checks they're there).
+      - uses: actions/cache@v4
+        with:
+          path: app/src-tauri/resources/ocr/*.onnx
+          key: ocr-models-${{ hashFiles('scripts/fetch-ocr-models.sh') }}
+      - name: Fetch OCR models
+        shell: bash
+        run: bash scripts/fetch-ocr-models.sh
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: cargo test --workspace
+      # Unsigned installers for trying the app. Signing needs an Apple Developer ID and a
+      # Windows code signing certificate, which come before public release.
+      - name: Build installers
+        working-directory: app
+        run: npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aio-study-tool-${{ matrix.os }}
+          path: |
+            target/release/bundle/**/*.AppImage
+            target/release/bundle/**/*.deb
+            target/release/bundle/**/*.dmg
+            target/release/bundle/**/*.msi
+            target/release/bundle/**/*-setup.exe
+          if-no-files-found: warn
+          retention-days: 14
+
+  android:
+    name: Android build
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # The runner image already has the Android SDK and NDK.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: actions/cache@v4
+        with:
+          path: app/src-tauri/resources/ocr/*.onnx
+          key: ocr-models-${{ hashFiles('scripts/fetch-ocr-models.sh') }}
+      - name: Fetch OCR models
+        shell: bash
+        run: bash scripts/fetch-ocr-models.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      # A debug APK for phones (arm64) and the emulator (x86_64). It is signed with the
+      # throwaway debug key, so it installs for testing; Play Store builds need an upload key.
+      - name: Build APK
+        working-directory: app
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          npx tauri android init --ci
+          npx tauri android build --ci --debug --apk --target aarch64 --target x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aio-study-tool-android
+          path: app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iOS build (simulator)
+    needs: checks
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: actions/cache@v4
+        with:
+          path: app/src-tauri/resources/ocr/*.onnx
+          key: ocr-models-${{ hashFiles('scripts/fetch-ocr-models.sh') }}
+      - name: Fetch OCR models
+        shell: bash
+        run: bash scripts/fetch-ocr-models.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      # A simulator build checks that the app compiles and bundles for iOS. Builds for real
+      # iPhones need an Apple Developer account to sign them.
+      - name: Build for the iOS simulator
+        working-directory: app
+        run: |
+          npx tauri ios init --ci
+          npx tauri ios build --ci --debug --no-sign --target aarch64-sim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aio-study-tool-ios-simulator
+          path: app/src-tauri/gen/apple/build/**/*.app
+          if-no-files-found: warn
+          retention-days: 14

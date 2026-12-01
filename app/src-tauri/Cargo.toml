@@ -1,0 +1,29 @@
+[package]
+name = "aio-study-tool"
+description = "Desktop and mobile shell: Tauri commands that call the core crates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "aio_study_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+study-core.workspace = true
+study-storage.workspace = true
+study-modes.workspace = true
+study-import.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tauri-plugin-fs = "2"
+
+[dev-dependencies]
+tempfile.workspace = true

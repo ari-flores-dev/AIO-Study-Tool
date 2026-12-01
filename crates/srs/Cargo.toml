@@ -1,0 +1,12 @@
+[package]
+name = "study-srs"
+description = "FSRS spaced repetition: turns a card's schedule and an answer into the next schedule."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+study-core.workspace = true
+fsrs.workspace = true
+serde.workspace = true
+thiserror.workspace = true
