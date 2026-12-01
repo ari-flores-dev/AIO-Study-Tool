@@ -23,6 +23,7 @@ image.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tauri-plugin-fs = "2"
 
 [dev-dependencies]
 tempfile.workspace = true

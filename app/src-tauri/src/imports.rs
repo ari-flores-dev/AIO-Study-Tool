@@ -16,9 +16,10 @@ use study_import::delimited::{self, ColumnMap, DelimitedOptions};
 use study_import::paddle::{self, Script};
 use study_import::{Draft, TextItem, ocr::Ocr, photo, propose};
 use study_storage::{AnkiReport, ImportJob, ImportPage, JobSummary, MediaInfo};
+use tauri::AppHandle;
 use tauri::ipc::{InvokeBody, Request, Response};
 
-use crate::{AppState, CmdResult, now_ms, percent_decode, with_col};
+use crate::{AppState, CmdResult, now_ms, percent_decode, picked, with_col};
 
 /// Largest text file read for CSV / Quizlet import.
 const MAX_TEXT_BYTES: u64 = 20 * 1024 * 1024;
@@ -29,6 +30,7 @@ const MAX_APKG_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// script, and PaddleOCR's shared line finder plus one reader per other script.
 #[derive(Clone)]
 pub struct OcrState {
+    app: AppHandle,
     dir: PathBuf,
     latin: Arc<Mutex<Option<Arc<Ocr>>>>,
     detector: Arc<Mutex<Option<Arc<paddle::Detector>>>>,
@@ -36,8 +38,9 @@ pub struct OcrState {
 }
 
 impl OcrState {
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(app: AppHandle, dir: PathBuf) -> Self {
         OcrState {
+            app,
             dir,
             latin: Arc::default(),
             detector: Arc::default(),
@@ -47,12 +50,28 @@ impl OcrState {
 
     /// A model file's bytes. Every model is read through here, so a platform whose bundled
     /// files aren't plain files (Android assets) only needs to change this.
+    ///
+    /// On Android the models are assets inside the APK, with no plain path; the fs plugin
+    /// reads those as well as ordinary files.
     fn read_model(&self, name: &str) -> CmdResult<Vec<u8>> {
-        std::fs::read(self.dir.join(name))
+        use tauri_plugin_fs::FsExt;
+        self.app
+            .fs()
+            .read(self.dir.join(name))
             .map_err(|e| format!("the text recognition model {name} couldn't be loaded ({e})"))
     }
 
     fn has_model(&self, name: &str) -> bool {
+        if cfg!(target_os = "android") {
+            // Assets can't be checked with `exists`; a model is there if the build bundled it.
+            let target = format!("ocr/{name}");
+            return match &self.app.config().bundle.resources {
+                Some(tauri::utils::config::BundleResources::Map(map)) => {
+                    map.values().any(|t| *t == target)
+                }
+                _ => false,
+            };
+        }
         self.dir.join(name).exists()
     }
 
@@ -146,13 +165,14 @@ fn raw_body(req: &Request<'_>) -> CmdResult<Vec<u8>> {
 // ---- CSV and Quizlet ----------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn read_text_file(path: String) -> CmdResult<String> {
+pub async fn read_text_file(app: AppHandle, path: String) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_TEXT_BYTES {
-            return Err("this file is too large to import as text (limit 20 MB)".to_string());
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = picked::read(
+            &app,
+            &path,
+            MAX_TEXT_BYTES,
+            "this file is too large to import as text (limit 20 MB)",
+        )?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     })
     .await
@@ -164,13 +184,14 @@ const MAX_FILE_BYTES: u64 = 500 * 1024 * 1024;
 
 /// A file the user picked, as raw bytes (PDFs and photos for import).
 #[tauri::command]
-pub async fn read_file_bytes(path: String) -> CmdResult<Response> {
+pub async fn read_file_bytes(app: AppHandle, path: String) -> CmdResult<Response> {
     tauri::async_runtime::spawn_blocking(move || {
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_FILE_BYTES {
-            return Err("this file is too large to import (limit 500 MB)".to_string());
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = picked::read(
+            &app,
+            &path,
+            MAX_FILE_BYTES,
+            "this file is too large to import (limit 500 MB)",
+        )?;
         Ok(Response::new(bytes))
     })
     .await
@@ -233,13 +254,18 @@ pub async fn import_text(
 // ---- Anki ---------------------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn import_anki(path: String, state: tauri::State<'_, AppState>) -> CmdResult<AnkiReport> {
+pub async fn import_anki(
+    app: AppHandle,
+    path: String,
+    state: tauri::State<'_, AppState>,
+) -> CmdResult<AnkiReport> {
     let pkg = tauri::async_runtime::spawn_blocking(move || {
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_APKG_BYTES {
-            return Err("this package is too large (limit 2 GB)".to_string());
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = picked::read(
+            &app,
+            &path,
+            MAX_APKG_BYTES,
+            "this package is too large (limit 2 GB)",
+        )?;
         study_import::anki::read_package(&bytes).map_err(|e| e.to_string())
     })
     .await

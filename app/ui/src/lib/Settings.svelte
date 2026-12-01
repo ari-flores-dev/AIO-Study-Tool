@@ -1,6 +1,7 @@
 <script lang="ts">
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { api, errorText, type AppInfo, type BackupInfo } from "./api";
+  import { isMobile } from "./platform";
 
   let { info, onback, onchange }: { info: AppInfo; onback: () => void; onchange: () => void } = $props();
   let error = $state("");
@@ -104,7 +105,7 @@
     <h2>Backups</h2>
     <p class="muted">
       The app backs up your cards and study history once a day and keeps the last 7 days. Images and sounds are
-      never changed or deleted, so they don't need daily copies. To move to another computer, export the whole
+      never changed or deleted, so they don't need daily copies. To move to another device, export the whole
       collection and restore it there.
     </p>
     {#if notice}<p role="status">{notice}</p>{/if}
@@ -119,7 +120,7 @@
           Replace your current collection with this backup? A copy of what you have now is saved first, so you can
           switch back.
         </p>
-        <code>{confirmRestore}</code>
+        {#if !isMobile}<code>{confirmRestore}</code>{/if}
         <div class="row">
           <button onclick={() => (confirmRestore = null)}>Cancel</button>
           <button class="primary" onclick={() => restore(confirmRestore!)} disabled={busy}>Restore</button>
@@ -147,8 +148,12 @@
 
   <div class="card">
     <h2>Your data</h2>
-    <p>Everything is in one folder on this device:</p>
-    <code>{info.collection_dir}</code>
+    {#if isMobile}
+      <p>Everything is stored inside the app on this device. Export the collection to keep a copy somewhere else.</p>
+    {:else}
+      <p>Everything is in one folder on this device:</p>
+      <code>{info.collection_dir}</code>
+    {/if}
   </div>
 
   <p class="muted small">Version {info.version}</p>

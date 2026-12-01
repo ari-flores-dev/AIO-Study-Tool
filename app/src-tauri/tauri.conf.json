@@ -45,6 +45,12 @@
       "resources/ocr/ppocr-rec-devanagari.onnx": "ocr/ppocr-rec-devanagari.onnx",
       "resources/ocr/ppocr-rec-cyrillic.onnx": "ocr/ppocr-rec-cyrillic.onnx"
     },
+    "android": {
+      "minSdkVersion": 24
+    },
+    "iOS": {
+      "minimumSystemVersion": "14.0"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

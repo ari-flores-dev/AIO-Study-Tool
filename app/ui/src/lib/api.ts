@@ -244,6 +244,8 @@ export const api = {
 
   undoReview: () => invoke<string | null>("undo_review"),
 
+  /** The file name of a picked file; phones give opaque URLs, so this can be null. */
+  pickedName: (path: string) => invoke<string | null>("picked_name", { path }),
   importPrototypeDeck: (path: string) => invoke<ImportReport>("import_prototype_deck", { path }),
 
   stats: (deckId: string | null) => invoke<Stats>("stats", { deckId }),

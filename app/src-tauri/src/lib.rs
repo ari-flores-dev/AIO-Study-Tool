@@ -7,6 +7,7 @@
 mod crash;
 mod imports;
 mod media_protocol;
+mod picked;
 mod sessions;
 
 use std::sync::{Arc, Mutex};
@@ -270,31 +271,50 @@ async fn backup_now(state: State<'_, AppState>) -> CmdResult<BackupInfo> {
 /// Restore from a backup (`.sqlite`) or an exported collection (`.zip`). Returns the
 /// automatic backup made just before, so the restore can be undone.
 #[tauri::command]
-async fn restore_backup(path: String, state: State<'_, AppState>) -> CmdResult<BackupInfo> {
+async fn restore_backup(
+    app: tauri::AppHandle,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<BackupInfo> {
     state.sessions.clear();
     with_col(&state, move |c| {
-        c.restore(std::path::Path::new(&path), &stamps().1)
+        let file = picked::local(&app, &path)?;
+        c.restore(file.path(), &stamps().1)
     })
     .await
 }
 
 #[tauri::command]
-async fn export_collection(path: String, state: State<'_, AppState>) -> CmdResult<u64> {
+async fn export_collection(
+    app: tauri::AppHandle,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<u64> {
     with_col(&state, move |c| {
-        c.export_zip(std::path::Path::new(&path), &stamps().1)
+        picked::save(&app, &path, "zip", |p| c.export_zip(p, &stamps().1))
     })
     .await
 }
 
+/// Prototype decks name their images relative to the JSON file, so on phones (where the
+/// picked file is copied out first) only the text comes across.
 #[tauri::command]
 async fn import_prototype_deck(
+    app: tauri::AppHandle,
     path: String,
     state: State<'_, AppState>,
 ) -> CmdResult<ImportReport> {
     with_col(&state, move |c| {
-        c.import_prototype_deck(std::path::Path::new(&path), now_ms())
+        let file = picked::local(&app, &path)?;
+        c.import_prototype_deck(file.path(), now_ms())
     })
     .await
+}
+
+/// The file name of something picked in the file dialog, when it can be told.
+#[tauri::command]
+fn picked_name(path: String) -> Option<String> {
+    picked::display_name(&path)
 }
 
 fn percent_decode(s: &str) -> String {
@@ -321,6 +341,7 @@ fn percent_decode(s: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .register_asynchronous_uri_scheme_protocol("media", media_protocol::handle)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -351,7 +372,7 @@ pub fn run() {
             app.manage(AppState {
                 col,
                 sessions: sessions::Sessions::default(),
-                ocr: imports::OcrState::new(ocr_dir),
+                ocr: imports::OcrState::new(app.handle().clone(), ocr_dir),
             });
             Ok(())
         })
@@ -381,6 +402,7 @@ pub fn run() {
             restore_backup,
             export_collection,
             import_prototype_deck,
+            picked_name,
             sessions::start_session,
             sessions::session_next,
             sessions::session_answer,

@@ -117,7 +117,9 @@
     </div>
   {:else if current}
     <p class="muted deck">{current.deck_name}</p>
-    <div class="card face">
+    <!-- Tapping the card also shows the answer (the button below stays the accessible way). -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="card face" onclick={() => !revealed && reveal()}>
       <SideView side={current.front} label="Question" {language} />
       {#if revealed}
         <hr />
@@ -179,4 +181,20 @@
   kbd { font-size: 0.7rem; color: var(--muted); font-family: inherit; }
   .finished { text-align: center; padding: 2rem; }
   .notice { margin: 0; text-align: center; }
+
+  /* Phones: answer buttons stay at the bottom of the screen, under the thumb. */
+  @media (max-width: 40rem) {
+    .study { min-height: calc(100dvh - 5.5rem - env(safe-area-inset-top)); }
+    .face { min-height: 45vh; }
+    .answer-bar {
+      margin-top: auto;
+      position: sticky;
+      bottom: 0;
+      background: var(--bg);
+      padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+    }
+    .reveal { width: 100%; }
+    .grades { gap: 0.35rem; }
+    .grade { padding: 0.4rem 0.2rem; }
+  }
 </style>

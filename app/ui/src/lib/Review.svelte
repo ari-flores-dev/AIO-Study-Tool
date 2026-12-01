@@ -483,7 +483,7 @@
   .side label { display: flex; flex-direction: column; gap: 0.15rem; }
   .pic { display: flex; flex-direction: column; gap: 0.2rem; margin-top: 0.3rem; }
   .pic button { align-self: flex-start; }
-  .viewer { position: sticky; top: 4rem; display: flex; flex-direction: column; gap: 0.5rem; max-height: calc(100vh - 5rem); overflow: auto; }
+  .viewer { position: sticky; top: 4rem; display: flex; flex-direction: column; gap: 0.5rem; max-height: calc(100dvh - 5rem); overflow: auto; }
   .pagepick { flex: 1; }
   .frame { position: relative; user-select: none; touch-action: none; cursor: crosshair; line-height: 0; }
   .frame img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 4px; }
@@ -495,4 +495,10 @@
   .save label.check { flex-direction: row; }
   fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
+
+  /* Phones: the page viewer sits above the drafts instead of beside them. */
+  @media (max-width: 40rem) {
+    .viewer { position: static; max-height: none; }
+    .sides { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
