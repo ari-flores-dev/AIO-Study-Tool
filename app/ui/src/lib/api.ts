@@ -275,12 +275,16 @@ export const api = {
   addPdfPage: (jobId: string, number: number, items: TextItem[]) =>
     invoke<number>("add_pdf_page", { jobId, number, items }),
   /** A photo (no page number) or a scanned PDF page, as raw image bytes. */
-  addImagePage: (jobId: string, bytes: Uint8Array, page?: number) =>
-    invoke<PageResult>("add_image_page", bytes, {
-      headers: page === undefined ? { "x-job-id": jobId } : { "x-job-id": jobId, "x-page": String(page) },
-    }),
+  /** `language` picks the text recognition model; null means Latin script. */
+  addImagePage: (jobId: string, bytes: Uint8Array, page?: number, language: Language | null = null) => {
+    const headers: Record<string, string> = { "x-job-id": jobId };
+    if (page !== undefined) headers["x-page"] = String(page);
+    if (language) headers["x-language"] = language;
+    return invoke<PageResult>("add_image_page", bytes, { headers });
+  },
   finishImportJob: (jobId: string) => invoke<ImportJob>("finish_import_job", { jobId }),
-  ocrAvailable: () => invoke<boolean>("ocr_available"),
+  /** Whether text recognition is installed for `language` (null: Latin script). */
+  ocrAvailable: (language: Language | null = null) => invoke<boolean>("ocr_available", { language }),
   listImportJobs: () => invoke<JobSummary[]>("list_import_jobs"),
   getImportJob: (jobId: string) => invoke<ImportJob>("get_import_job", { jobId }),
   saveJobDrafts: (jobId: string, drafts: Draft[]) => invoke<void>("save_job_drafts", { jobId, drafts }),

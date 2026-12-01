@@ -7,6 +7,7 @@
     type ColumnMap,
     type DelimitedOptions,
     type JobSummary,
+    type Language,
     type Separator,
     type TextPreview,
   } from "./api";
@@ -16,6 +17,40 @@
   let jobs: JobSummary[] = $state([]);
   let error = $state("");
   let ocrReady = $state(true);
+
+  // The language of scanned pages and photos picks the text recognition model. "" is
+  // Latin script (English, Spanish, French, German, Italian). Remembered on this device.
+  const OCR_LANGUAGES: { code: Language | ""; name: string }[] = [
+    { code: "", name: "English, Spanish, French, German or Italian" },
+    { code: "ja", name: "Japanese" },
+    { code: "zh", name: "Chinese (Mandarin, simplified or traditional)" },
+    { code: "yue", name: "Chinese (Cantonese)" },
+    { code: "ko", name: "Korean" },
+    { code: "ar", name: "Arabic" },
+    { code: "hi", name: "Hindi" },
+    { code: "ru", name: "Russian" },
+  ];
+  let ocrLanguage = $state<Language | "">(remembered());
+  function remembered(): Language | "" {
+    try {
+      const v = localStorage.getItem("ocr-language") ?? "";
+      return OCR_LANGUAGES.some((l) => l.code === v) ? (v as Language | "") : "";
+    } catch {
+      return "";
+    }
+  }
+  $effect(() => {
+    const lang = ocrLanguage;
+    try {
+      localStorage.setItem("ocr-language", lang);
+    } catch {
+      // Private mode or storage off: the choice just isn't remembered.
+    }
+    api.ocrAvailable(lang || null).then(
+      (ok) => (ocrReady = ok),
+      () => (ocrReady = false),
+    );
+  });
 
   type Panel =
     | { kind: "none" }
@@ -27,7 +62,7 @@
 
   async function load() {
     try {
-      [jobs, ocrReady] = await Promise.all([api.listImportJobs(), api.ocrAvailable()]);
+      jobs = await api.listImportJobs();
     } catch (e) {
       error = errorText(e);
     }
@@ -149,7 +184,7 @@
           scanned++;
           panel.note = `Page ${n} is scanned; reading it with text recognition…`;
           const canvas = await renderPage(page, 1800);
-          const r = await api.addImagePage(job.id, await canvasJpeg(canvas), n);
+          const r = await api.addImagePage(job.id, await canvasJpeg(canvas), n, ocrLanguage || null);
           added = r.drafts;
         } else {
           added = await api.addPdfPage(job.id, n, items);
@@ -189,7 +224,7 @@
         if (cancelled) break;
         panel.note = `Reading ${baseName(p)}…`;
         try {
-          const r = await api.addImagePage(job.id, await api.readFileBytes(p));
+          const r = await api.addImagePage(job.id, await api.readFileBytes(p), undefined, ocrLanguage || null);
           panel.drafts += r.drafts;
         } catch (e) {
           failed.push(`${baseName(p)}: ${errorText(e)}`);
@@ -262,8 +297,14 @@
         <span class="muted">Spreadsheet exports; pick which columns go where.</span>
       </button>
     </div>
+    <label class="ocr-language">
+      Language of scanned pages and photos
+      <select bind:value={ocrLanguage}>
+        {#each OCR_LANGUAGES as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+      </select>
+    </label>
     {#if !ocrReady}
-      <p class="muted small">Text recognition isn't included in this build, so scanned pages and photos won't produce cards (you can still crop pictures from them).</p>
+      <p class="muted small">Text recognition for this language isn't included in this build, so scanned pages and photos won't produce cards (you can still crop pictures from them).</p>
     {/if}
   {:else if panel.kind === "reading"}
     <div class="card" role="status" aria-live="polite">
@@ -376,6 +417,7 @@
 <style>
   .import { display: flex; flex-direction: column; gap: 1rem; max-width: 52rem; margin: 0 auto; }
   .back { align-self: flex-start; }
+  .ocr-language { display: flex; flex-direction: column; gap: 0.25rem; max-width: 28rem; }
   h1 { margin: 0; }
   .sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
   .source { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; text-align: left; min-height: 7rem; }

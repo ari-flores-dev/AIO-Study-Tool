@@ -1,14 +1,20 @@
 <script lang="ts">
-  import { mediaUrl, type Side } from "./api";
+  import { mediaUrl, type Language, type Side } from "./api";
   import CroppedImage from "./CroppedImage.svelte";
+  import { textLang } from "./format";
 
-  let { side, label, compact = false }: { side: Side; label: string; compact?: boolean } = $props();
+  let {
+    side,
+    label,
+    compact = false,
+    language = null,
+  }: { side: Side; label: string; compact?: boolean; language?: Language | null } = $props();
 </script>
 
 <div class="side" class:compact role="group" aria-label={label}>
   {#each side as block, i (i)}
     {#if block.kind === "text"}
-      <p class="text">{block.text}</p>
+      <p class="text" lang={textLang(block.text, language)} dir="auto">{block.text}</p>
     {:else if block.kind === "image" && block.crop}
       <CroppedImage src={mediaUrl(block.media)} alt={block.alt ?? ""} crop={block.crop} maxHeight={compact ? "8rem" : "45vh"} />
     {:else if block.kind === "image"}

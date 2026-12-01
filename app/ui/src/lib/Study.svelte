@@ -1,11 +1,15 @@
 <script lang="ts">
-  import { api, errorText, type Rating, type StudyCard } from "./api";
+  import { api, errorText, type Language, type Rating, type StudyCard } from "./api";
   import { describeInterval, formatInterval } from "./format";
   import SideView from "./SideView.svelte";
+  import { deckLanguages } from "./deckLanguages";
 
   let { deckId, onexit }: { deckId: string | null; onexit: () => void } = $props();
 
   let current = $state<StudyCard | null>(null);
+  let languages = $state(new Map<string, Language | null>());
+  deckLanguages(true).then((m) => (languages = m));
+  let language = $derived(current ? (languages.get(current.card.deck_id) ?? null) : null);
   let revealed = $state(false);
   let done = $state(false);
   let reviewed = $state(0);
@@ -114,10 +118,10 @@
   {:else if current}
     <p class="muted deck">{current.deck_name}</p>
     <div class="card face">
-      <SideView side={current.front} label="Question" />
+      <SideView side={current.front} label="Question" {language} />
       {#if revealed}
         <hr />
-        <SideView side={current.back} label="Answer" />
+        <SideView side={current.back} label="Answer" {language} />
       {/if}
     </div>
 

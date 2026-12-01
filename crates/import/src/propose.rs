@@ -28,7 +28,7 @@ impl Line {
 }
 
 /// Group text items into lines (items whose vertical centres are close), sorted top to
-/// bottom and left to right.
+/// bottom and in reading order: left to right, or right to left for Arabic lines.
 pub fn lines(items: &[TextItem]) -> Vec<Line> {
     let mut items: Vec<&TextItem> = items.iter().filter(|i| !i.text.trim().is_empty()).collect();
     items.sort_by(|a, b| (a.y + a.h / 2.0).total_cmp(&(b.y + b.h / 2.0)));
@@ -48,36 +48,56 @@ pub fn lines(items: &[TextItem]) -> Vec<Line> {
         }
     }
     rows.into_iter()
-        .map(|mut row| {
-            row.sort_by(|a, b| a.x.total_cmp(&b.x));
+        .map(|row| {
+            // Arabic lines read right to left: mirror them so the first run is the
+            // rightmost one and the term of a two-column row comes first.
+            let rtl = is_rtl(row.iter().map(|i| i.text.as_str()));
             let h = row.iter().map(|i| i.h).fold(0.0, f32::max).max(1.0);
+            let y = row[0].y;
+            let mut row: Vec<(f32, f32, &str)> = row
+                .iter()
+                .map(|i| (if rtl { -(i.x + i.w) } else { i.x }, i.w, i.text.trim()))
+                .collect();
+            row.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut parts: Vec<String> = Vec::new();
             let mut gaps = Vec::new();
             let mut right = f32::MIN;
-            for it in &row {
-                let gap = (it.x - right) / h;
+            for &(x, w, text) in &row {
+                let gap = (x - right) / h;
                 // Runs closer than about one space apart are the same phrase.
                 if right > f32::MIN && gap < 0.9 {
                     let last = parts.last_mut().expect("not first");
-                    let joiner = if gap > 0.15 { " " } else { "" };
-                    last.push_str(joiner);
-                    last.push_str(it.text.trim());
+                    // Chinese and Japanese runs join without a space.
+                    let tight = last.chars().next_back().is_some_and(no_spaces_char)
+                        && text.chars().next().is_some_and(no_spaces_char);
+                    if gap > 0.15 && !tight {
+                        last.push(' ');
+                    }
+                    last.push_str(text);
                 } else {
                     if right > f32::MIN {
                         gaps.push(gap);
                     }
-                    parts.push(it.text.trim().to_string());
+                    parts.push(text.to_string());
                 }
-                right = right.max(it.x + it.w);
+                right = right.max(x + w);
             }
-            Line {
-                parts,
-                gaps,
-                y: row[0].y,
-                h,
-            }
+            Line { parts, gaps, y, h }
         })
         .collect()
+}
+
+/// Whether a line's text is mostly right-to-left script (Arabic, Hebrew).
+fn is_rtl<'a>(texts: impl Iterator<Item = &'a str>) -> bool {
+    let (mut rtl, mut ltr) = (0, 0);
+    for c in texts.flat_map(str::chars) {
+        if matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF) {
+            rtl += 1;
+        } else if c.is_alphabetic() {
+            ltr += 1;
+        }
+    }
+    rtl > ltr
 }
 
 /// Plain lines from text without positions (e.g. pasted notes).
@@ -123,8 +143,12 @@ fn strip_bullet(s: &str) -> &str {
 
 const SEPARATORS: [&str; 6] = [": ", " – ", " — ", " - ", " = ", " → "];
 
+/// Separators that need no spaces around them: the full-width colon of Chinese and
+/// Japanese notes, and the Japanese wave dash.
+const TIGHT_SEPARATORS: [&str; 2] = ["：", "～"];
+
 fn split_term(line: &str) -> Option<(String, String)> {
-    for sep in SEPARATORS {
+    for sep in SEPARATORS.iter().chain(&TIGHT_SEPARATORS) {
         if let Some((t, d)) = line.split_once(sep) {
             let (t, d) = (t.trim(), d.trim());
             let words = t.split_whitespace().count();
@@ -163,6 +187,29 @@ fn q_line(line: &str) -> Option<&str> {
 }
 fn a_line(line: &str) -> Option<&str> {
     label_rest(line, &["answer:", "ans:", "a:", "a."])
+}
+
+/// Latin, full-width (Chinese, Japanese) and Arabic question marks.
+const QUESTION_MARKS: [char; 3] = ['?', '？', '؟'];
+
+/// A line that asks something: ends in a question mark and is more than one word (or,
+/// in scripts written without spaces, a few characters).
+fn is_question(text: &str) -> bool {
+    text.ends_with(QUESTION_MARKS)
+        && (text.split_whitespace().count() >= 2
+            || (text.chars().count() >= 4 && text.chars().any(no_spaces_char)))
+}
+
+/// Characters of scripts written without spaces between words: Chinese, Japanese kana
+/// and Thai-like scripts aren't spaced, Korean is.
+pub(crate) fn no_spaces_char(c: char) -> bool {
+    matches!(c as u32,
+        0x3040..=0x30FF   // hiragana, katakana
+        | 0x3400..=0x4DBF // CJK extension A
+        | 0x4E00..=0x9FFF // CJK unified ideographs
+        | 0xF900..=0xFAFF // CJK compatibility ideographs
+        | 0xFF66..=0xFF9F // half-width katakana
+        | 0x20000..=0x2FFFF)
 }
 
 /// Propose drafts from the lines of one page.
@@ -234,12 +281,11 @@ pub fn propose(lines: &[Line]) -> Vec<Draft> {
         }
 
         // "What is ...?" followed by an answer line.
-        if text.ends_with('?')
-            && text.split_whitespace().count() >= 2
+        if is_question(&text)
             && let Some(next) = lines.get(i)
         {
             let ans = strip_bullet(&next.text()).to_string();
-            if !ans.is_empty() && !ans.ends_with('?') && q_line(&ans).is_none() {
+            if !ans.is_empty() && !ans.ends_with(QUESTION_MARKS) && q_line(&ans).is_none() {
                 out.push(Draft::text(&text, &ans));
                 open = Some(out.len() - 1);
                 i += 1;
@@ -349,6 +395,52 @@ mod tests {
                 ("adiós".into(), "good bye".into())
             ]
         );
+    }
+
+    #[test]
+    fn other_scripts() {
+        let got = p("线粒体：细胞的能量工厂\n\
+             勉強する ～ べんきょうする\n\
+             사과: 과일\n\
+             كتاب: شيء نقرأه\n\
+             Книга – то, что мы читаем\n\
+             细胞的能量工厂是什么？\n\
+             线粒体\n\
+             ما هي عاصمة مصر؟\n\
+             القاهرة");
+        assert_eq!(
+            got,
+            vec![
+                ("线粒体".into(), "细胞的能量工厂".into()),
+                ("勉強する".into(), "べんきょうする".into()),
+                ("사과".into(), "과일".into()),
+                ("كتاب".into(), "شيء نقرأه".into()),
+                ("Книга".into(), "то, что мы читаем".into()),
+                ("细胞的能量工厂是什么？".into(), "线粒体".into()),
+                ("ما هي عاصمة مصر؟".into(), "القاهرة".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn right_to_left_table_and_tight_cjk_runs() {
+        let item = |text: &str, x: f32, w: f32| TextItem {
+            text: text.into(),
+            x,
+            y: 100.0,
+            w,
+            h: 10.0,
+        };
+        // An Arabic two-column row: the term is on the right.
+        let ls = lines(&[item("شيء نقرأه", 50.0, 60.0), item("كتاب", 300.0, 30.0)]);
+        assert_eq!(ls[0].parts, vec!["كتاب", "شيء نقرأه"]);
+        assert_eq!(
+            pairs(&propose(&ls)),
+            vec![("كتاب".into(), "شيء نقرأه".into())]
+        );
+        // Chinese runs a little apart (as pdf.js gives them) join without a space.
+        let ls = lines(&[item("线粒", 50.0, 20.0), item("体", 72.0, 10.0)]);
+        assert_eq!(ls[0].parts, vec!["线粒体"]);
     }
 
     #[test]

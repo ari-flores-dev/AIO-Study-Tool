@@ -11,6 +11,7 @@
     type NoteType,
     type Side,
   } from "./api";
+  import { textLang } from "./format";
   import type { PdfDocument } from "./pdf";
   // pdf.js is large, so it loads only when a PDF page is shown.
   const pdfLib = () => import("./pdf");
@@ -28,12 +29,16 @@
   let saving = $state(false);
   let saved = $state(true);
 
-  let targetKind: "existing" | "new" = $state("new");
+  let targetKind = $state<"existing" | "new">("new");
   let targetDeck = $state("");
   let newDeckName = $state("");
   let noteTypeId = $state("basic");
 
   let selected = $state<string | null>(null);
+  // For fonts and text direction in the draft boxes.
+  let language = $derived(
+    targetKind === "existing" ? (decks.find((d) => d.deck.id === targetDeck)?.deck.settings.language ?? null) : null,
+  );
   let pageNumber = $state<number | null>(null);
   let limit = $state(100);
 
@@ -319,6 +324,8 @@
                       <span class="muted small">{side === "front" ? "Front" : "Back"}</span>
                       <textarea
                         rows="2"
+                        dir="auto"
+                        lang={textLang(textOf(d[side]), language)}
                         value={textOf(d[side])}
                         onfocus={() => select(d)}
                         oninput={(e) => (d[side] = withText(d[side], e.currentTarget.value))}></textarea>
@@ -399,7 +406,7 @@
           {#if page?.text}
             <details>
               <summary>Text found on this page</summary>
-              <pre>{page.text}</pre>
+              <pre dir="auto" lang={textLang(page.text, language)}>{page.text}</pre>
             </details>
           {/if}
         </aside>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, errorText, mediaUrl, type Block, type Side } from "./api";
+  import { textLang } from "./format";
 
   let { side = $bindable(), label }: { side: Side; label: string } = $props();
 
@@ -53,6 +54,8 @@
         <textarea
           id="{id}-{i}"
           rows="2"
+          dir="auto"
+          lang={textLang(block.text)}
           value={block.text}
           oninput={(e) => update(i, { kind: "text", text: e.currentTarget.value })}
         ></textarea>
