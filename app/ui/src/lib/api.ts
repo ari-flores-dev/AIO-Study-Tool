@@ -212,6 +212,50 @@ export type TextItem = { text: string; x: number; y: number; w: number; h: numbe
 export type PageResult = { number: number; drafts: number; chars: number };
 export type ImportTarget = { kind: "existing"; value: string } | { kind: "new"; value: string };
 
+// ---- AI (milestone 5): everything goes through the backend Ari hosts ----
+export type Tier = "basic" | "plus" | "pro";
+export type BillingInterval = "month" | "year";
+export type Subject = "general" | "language" | "science" | "medicine";
+export type Limits = { chat: number; cards: number; lessons: number };
+export type Plan = {
+  tier: Tier;
+  source: "trial" | "stripe" | "apple" | "google";
+  status: string;
+  ends_at: number | null;
+  cancel_at_period_end: boolean;
+};
+export type Me = {
+  plan: Plan | null;
+  trial_available: boolean;
+  usage: Limits;
+  limits: Limits;
+  resets_at: number | null;
+};
+export type AiStatus = { server: string; consented: boolean; signed_in: boolean; me: Me | null; error: string | null };
+export type ChatMessage = { role: "user" | "assistant"; text: string };
+export type AiText = { text: string; usage: Limits };
+export type CardHelp = { front: string; back: string; subject: Subject; language: string | null };
+
+/** Plans as shown in the app, from the pricing decision of Dec 3, 2026. */
+export const PLANS: { tier: Tier; name: string; month: number; year: number; limits: Limits; blurb: string }[] = [
+  { tier: "basic", name: "Basic", month: 4.99, year: 39.99, limits: { chat: 300, cards: 2000, lessons: 5 }, blurb: "For casual learners" },
+  { tier: "plus", name: "Plus", month: 9.99, year: 79.99, limits: { chat: 600, cards: 5000, lessons: 20 }, blurb: "For serious learners and premed" },
+  { tier: "pro", name: "Pro", month: 19.99, year: 159.99, limits: { chat: 1000, cards: 10000, lessons: 50 }, blurb: "For med school, MCAT and boards" },
+];
+
+/** Wording set by Ari (Nov 26). */
+export const MEDICAL_DISCLAIMER =
+  "This app is solely a study tool. It does not provide medical advice and must not be used as a substitute for professional medical advice, diagnosis, treatment, or clinical decisions. Its content is generated or assisted by AI and may contain errors. Always verify information against authoritative sources and consult a qualified healthcare professional for any medical question.";
+export const MEDICAL_SHORT = "Study tool only, not medical advice. AI content may contain errors.";
+
+/** Plain text of a card side for AI: text blocks as they are, pictures and sounds as a marker. */
+export function sideText(side: Side): string {
+  return side
+    .map((b) => (b.kind === "text" ? b.text : b.kind === "image" ? `[picture${b.alt ? `: ${b.alt}` : ""}]` : "[sound]"))
+    .join("\n")
+    .trim();
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   setCrashReports: (enabled: boolean) => invoke<void>("set_crash_reports", { enabled }),
@@ -297,6 +341,30 @@ export const api = {
   /** Add image bytes made in the page (e.g. a rendered PDF page) to the media store. */
   addMediaBytes: (bytes: Uint8Array, name: string) =>
     invoke<MediaInfo>("add_media", bytes, { headers: { "x-file-name": encodeURIComponent(name) } }),
+
+  aiStatus: () => invoke<AiStatus>("ai_status"),
+  aiSetConsent: (consented: boolean) => invoke<void>("ai_set_consent", { consented }),
+  aiSetServer: (url: string) => invoke<void>("ai_set_server", { url }),
+  aiSignInStart: (email: string) => invoke<void>("ai_sign_in_start", { email }),
+  aiSignInVerify: (email: string, code: string) => invoke<void>("ai_sign_in_verify", { email, code }),
+  aiSignOut: () => invoke<void>("ai_sign_out"),
+  aiDeleteAccount: () => invoke<void>("ai_delete_account"),
+  aiStartTrial: () => invoke<Me>("ai_start_trial"),
+  aiCancel: () => invoke<Me>("ai_cancel"),
+  aiResume: () => invoke<Me>("ai_resume"),
+  aiCheckout: (tier: Tier, interval: BillingInterval) => invoke<void>("ai_checkout", { tier, interval }),
+  aiManageBilling: () => invoke<void>("ai_manage_billing"),
+  aiCards: (args: {
+    text: string;
+    subject: Subject;
+    language: string | null;
+    maxCards: number;
+    focus: string | null;
+    page: number | null;
+    source: string | null;
+  }) => invoke<{ drafts: Draft[]; usage: Limits }>("ai_cards", args),
+  aiExplain: (card: CardHelp, answer: string | null) => invoke<AiText>("ai_explain", { req: { ...card, answer } }),
+  aiTutor: (card: CardHelp, messages: ChatMessage[]) => invoke<AiText>("ai_tutor", { req: { ...card, messages } }),
 };
 
 export const jobImageUrl = (jobId: string, name: string) => convertFileSrc(`job/${jobId}/${name}`, "media");

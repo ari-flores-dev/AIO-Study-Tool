@@ -24,6 +24,14 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+study-ai-api.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# The sign-in token for AI goes in the OS keychain where there is one without extra system
+# libraries; elsewhere (Linux, Android) in a private file in the app's data folder.
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "study-ai-api"
+description = "The JSON the app and the AI backend exchange, plus the plan limits both sides show. No IO."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

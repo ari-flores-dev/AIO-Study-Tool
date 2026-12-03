@@ -10,6 +10,7 @@
     type ImportPage,
     type NoteType,
     type Side,
+    type Subject,
   } from "./api";
   import { textLang } from "./format";
   import type { PdfDocument } from "./pdf";
@@ -128,6 +129,55 @@
   function select(d: Draft) {
     selected = d.id;
     if (d.page !== null && job?.data.pages.some((p) => p.number === d.page)) pageNumber = d.page;
+  }
+
+  // ---- AI cards: page text goes to the AI service, cards come back as drafts ----
+  let aiSubject = $state<Subject>("general");
+  let aiFocus = $state("");
+  let aiBusy = $state(false);
+  let aiStop = false;
+  let aiNote = $state("");
+  const subjects: { value: Subject; label: string }[] = [
+    { value: "general", label: "General" },
+    { value: "language", label: "Language learning" },
+    { value: "science", label: "Premed science and math" },
+    { value: "medicine", label: "Medical school" },
+  ];
+
+  async function aiPages(pages: ImportPage[]) {
+    if (!job || aiBusy) return;
+    const withText = pages.filter((p) => p.text.trim().length > 20);
+    if (!withText.length) {
+      aiNote = "There's no text on this page to make cards from.";
+      return;
+    }
+    aiBusy = true;
+    aiStop = false;
+    error = "";
+    let made = 0;
+    try {
+      for (const [i, p] of withText.entries()) {
+        if (aiStop) break;
+        aiNote = withText.length > 1 ? `Making cards from page ${p.number} (${i + 1} of ${withText.length})…` : "Making cards…";
+        const r = await api.aiCards({
+          text: p.text,
+          subject: aiSubject,
+          language,
+          maxCards: 10,
+          focus: aiFocus.trim() || null,
+          page: p.number,
+          source: `${job.kind}:${job.name}#page=${p.number}`,
+        });
+        drafts.push(...r.drafts);
+        made += r.drafts.length;
+      }
+      aiNote = `${made} AI card${made === 1 ? "" : "s"} added, tagged "ai-generated". Check them before saving.`;
+    } catch (e) {
+      aiNote = made ? `${made} AI cards added before stopping.` : "";
+      error = errorText(e);
+    } finally {
+      aiBusy = false;
+    }
   }
 
   let included = $derived(drafts.filter((d) => d.include && (textOf(d.front).trim() !== "" || pictures(d.front).length > 0)));
@@ -297,6 +347,31 @@
           <button class="link" onclick={() => setAll(false)}>Untick all</button>
           <button onclick={() => addCard()}>Add card</button>
         </div>
+        {#if job.data.pages.some((p) => p.text.trim())}
+          <details class="ai-gen">
+            <summary>Make cards with AI</summary>
+            <div class="row">
+              <label>Subject
+                <select bind:value={aiSubject}>
+                  {#each subjects as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+                </select>
+              </label>
+              <label class="grow">Focus (optional)
+                <input bind:value={aiFocus} maxlength="300" placeholder="e.g. exam on chapter 3" />
+              </label>
+            </div>
+            <div class="row">
+              <button onclick={() => page && aiPages([page])} disabled={aiBusy || !page}>This page</button>
+              <button onclick={() => job && aiPages(job.data.pages)} disabled={aiBusy}>All pages</button>
+              {#if aiBusy}<button class="link" onclick={() => (aiStop = true)}>Stop</button>{/if}
+            </div>
+            {#if aiNote}<p class="muted small" aria-live="polite">{aiNote}</p>{/if}
+            <p class="muted small">
+              Sends the page text (not the file) to the AI service, which keeps nothing. Uses your plan's AI cards. AI can
+              make mistakes, so check each card against the page. Don't send patient information.
+            </p>
+          </details>
+        {/if}
         {#if drafts.length === 0}
           <p class="muted">
             No cards were found automatically.{job.data.pages.length ? " Add cards yourself, or crop pictures from the pages." : ""}
@@ -466,6 +541,10 @@
 </section>
 
 <style>
+  .ai-gen { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .ai-gen label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; }
+  .ai-gen .grow { flex: 1; min-width: 12rem; }
+  .ai-gen p { margin: 0.3rem 0 0; }
   .review { display: flex; flex-direction: column; gap: 0.75rem; }
   h1 { margin: 0; overflow-wrap: anywhere; }
   .small { font-size: 0.85rem; }
