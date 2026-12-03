@@ -60,6 +60,22 @@ pub fn entitlement(row: &PlanRow, now: i64) -> Option<Entitlement> {
     })
 }
 
+/// Pro limits with no plan, for a server in developer mode with `DEV_FREE_AI` on, so AI can
+/// be tried locally without Stripe. Usage counts per calendar month (UTC).
+pub fn dev_entitlement(now: i64) -> Entitlement {
+    Entitlement {
+        plan: Plan {
+            tier: Tier::Pro,
+            source: PlanSource::Dev,
+            status: "active".into(),
+            ends_at: None,
+            cancel_at_period_end: false,
+        },
+        limits: Tier::Pro.limits(),
+        window: usage_window(0, now),
+    }
+}
+
 /// Limits are monthly and reset on the billing date, also on yearly plans: the window is the
 /// month (counted from `anchor`) that contains `now`.
 pub fn usage_window(anchor: i64, now: i64) -> (i64, i64) {
@@ -109,6 +125,15 @@ mod tests {
         let trial = entitlement(&row("trial", "trialing", Some(100)), 50).unwrap();
         assert_eq!(trial.limits, TRIAL_LIMITS);
         assert!(entitlement(&row("trial", "trialing", Some(100)), 100).is_none());
+    }
+
+    #[test]
+    fn dev_entitlement_is_pro_for_the_calendar_month() {
+        // 2026-12-03 12:00 UTC
+        let e = dev_entitlement(1_796_300_000);
+        assert_eq!(e.plan.source, PlanSource::Dev);
+        assert_eq!(e.limits, Tier::Pro.limits());
+        assert_eq!(e.window, (1_796_083_200, 1_798_761_600)); // Dec 1 to Jan 1
     }
 
     #[test]

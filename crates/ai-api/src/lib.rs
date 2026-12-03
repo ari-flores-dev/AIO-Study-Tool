@@ -127,6 +127,9 @@ pub enum PlanSource {
     Stripe,
     Apple,
     Google,
+    /// Free AI from a server running in developer mode (`DEV_FREE_AI`). Never stored and
+    /// never sold: the server makes it up for each request while it runs in dev mode.
+    Dev,
 }
 
 impl PlanSource {
@@ -136,6 +139,7 @@ impl PlanSource {
             PlanSource::Stripe => "stripe",
             PlanSource::Apple => "apple",
             PlanSource::Google => "google",
+            PlanSource::Dev => "dev",
         }
     }
 

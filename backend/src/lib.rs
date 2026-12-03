@@ -57,11 +57,18 @@ impl AppState {
 
     /// The real services, from config.
     pub fn production(db: PgPool, cfg: config::Config) -> AppState {
-        let llm = Arc::new(llm::OpenAi::new(
-            cfg.openai.api_key.clone(),
-            cfg.openai.base_url.clone(),
-            cfg.openai.reasoning_effort.clone(),
-        ));
+        let llm: Arc<dyn llm::Llm> = match cfg.provider {
+            config::Provider::OpenAi => Arc::new(llm::OpenAi::new(
+                cfg.openai.api_key.clone(),
+                cfg.openai.base_url.clone(),
+                cfg.openai.reasoning_effort.clone(),
+            )),
+            config::Provider::Ollama => Arc::new(llm::Ollama::new(
+                cfg.ollama.base_url.clone(),
+                cfg.ollama.think,
+                cfg.ollama.num_ctx,
+            )),
+        };
         let mailer: Arc<dyn mailer::Mailer> = if cfg.dev_mode && cfg.email.resend_api_key.is_empty()
         {
             Arc::new(mailer::ConsoleMailer)

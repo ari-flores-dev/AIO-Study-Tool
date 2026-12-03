@@ -114,6 +114,10 @@ struct Harness {
 }
 
 async fn harness(cap: &str) -> Option<Harness> {
+    harness_with(cap, false).await
+}
+
+async fn harness_with(cap: &str, dev_free_ai: bool) -> Option<Harness> {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
         eprintln!("TEST_DATABASE_URL not set; skipping backend API test");
         return None;
@@ -157,6 +161,8 @@ async fn harness(cap: &str) -> Option<Harness> {
                 "OPENAI_MONTHLY_CAP_USD" => cap.as_str(),
                 "ADMIN_TOKEN" => "admintoken",
                 "DEV_MODE" => "1",
+                "AI_PROVIDER" => "openai",
+                "DEV_FREE_AI" if dev_free_ai => "1",
                 _ => return None,
             }
             .to_string(),
@@ -267,6 +273,29 @@ impl Harness {
 
 fn cards_body() -> Value {
     json!({"text": "The mitochondria is the powerhouse of the cell.", "subject": "science", "max_cards": 10})
+}
+
+#[tokio::test]
+async fn dev_free_ai_needs_no_plan() {
+    let Some(h) = harness_with("1000", true).await else {
+        return;
+    };
+    let token = h.sign_in("dev@example.com").await;
+    let (s, me) = h.req("GET", "/v1/me", Some(&token), None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(me["plan"]["source"], "dev");
+    assert_eq!(me["plan"]["tier"], "pro");
+    assert_eq!(me["trial_available"], false);
+    let (s, v) = h
+        .req("POST", "/v1/ai/cards", Some(&token), Some(cards_body()))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["usage"]["cards"], 2);
+    // Nothing to cancel: there is no subscription.
+    let (s, _) = h
+        .req("POST", "/v1/billing/cancel", Some(&token), None)
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

@@ -219,7 +219,7 @@ export type Subject = "general" | "language" | "science" | "medicine";
 export type Limits = { chat: number; cards: number; lessons: number };
 export type Plan = {
   tier: Tier;
-  source: "trial" | "stripe" | "apple" | "google";
+  source: "trial" | "stripe" | "apple" | "google" | "dev";
   status: string;
   ends_at: number | null;
   cancel_at_period_end: boolean;

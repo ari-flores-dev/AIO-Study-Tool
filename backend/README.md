@@ -4,6 +4,10 @@ The small service the app talks to for AI. It signs people in with an emailed co
 Basic, Plus and Pro through Stripe, enforces each plan's monthly limits, and forwards AI
 requests to OpenAI. Rust (Axum) with Postgres, shipped as one container.
 
+For prototyping it can instead use a free model running on your own computer through
+[Ollama](https://ollama.com), with no OpenAI key, Stripe or email account. See
+[Try AI for free on your computer](#try-ai-for-free-on-your-computer).
+
 ## What it stores
 
 Only what it needs to sell AI and enforce limits (see `migrations/0001_initial.sql`):
@@ -43,13 +47,79 @@ Each AI request checks the plan, a per-account rate limit (20 a minute) and the 
 OpenAI spending cap, then reserves usage before calling OpenAI and gives it back if the call
 fails. Tutor messages, and the tutor's replies, pass OpenAI's moderation check.
 
-## Run it locally
+## Try AI for free on your computer
+
+This runs everything on one computer: a local model in Ollama, the backend, and the app.
+Nothing is paid for and nothing leaves the computer. Card generation, explanations, the
+tutor, wrong options and grading all work; sign-in codes print in the backend's terminal
+instead of being emailed, and everyone signed in gets Pro limits without a plan.
+
+**What you need:** a laptop with 16 GB of memory (8 GB works with the smaller model below),
+about 10 GB of free disk, [Rust](https://rustup.rs), and
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) for the database (free for
+personal use).
+
+1. **Install Ollama** from [ollama.com/download](https://ollama.com/download) and open it
+   once. It runs in the background and listens on `http://localhost:11434`.
+2. **Download the model** (several GB, once):
+
+   ```sh
+   ollama pull gemma4:e4b
+   ```
+
+   On an 8 GB laptop use the smaller `gemma4:e2b` instead and also set
+   `OLLAMA_MODEL=gemma4:e2b` in step 4. Check it works with `ollama run gemma4:e4b "hi"`.
+3. **Start a database** (once; afterwards `docker start aio-pg`):
+
+   ```sh
+   docker run -d --name aio-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
+   ```
+
+4. **Start the backend** from the repository root. macOS or Linux:
+
+   ```sh
+   export DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+   export IDENTITY_KEY=$(openssl rand -hex 32) DATA_KEY=$(openssl rand -hex 32)
+   export DEV_MODE=1 DEV_FREE_AI=1
+   cargo run -p study-backend
+   ```
+
+   Windows (PowerShell):
+
+   ```powershell
+   $env:DATABASE_URL="postgres://postgres:postgres@localhost:5432/postgres"
+   $env:IDENTITY_KEY=-join (1..32 | % { '{0:x2}' -f (Get-Random -Max 256) })
+   $env:DATA_KEY=-join (1..32 | % { '{0:x2}' -f (Get-Random -Max 256) })
+   $env:DEV_MODE="1"; $env:DEV_FREE_AI="1"
+   cargo run -p study-backend
+   ```
+
+   It says `AI runs on the local Ollama model gemma4:e4b` and `listening on 0.0.0.0:8787`.
+   New random keys each run are fine here; you just sign in again.
+5. **Open the app** (a CI build or `npm run tauri dev` in `app/`). Under Settings → AI the
+   AI server is `http://localhost:8787` by default. Sign in with any email: the 6-digit code
+   appears in the backend's terminal as `[dev] sign-in code: ...`. The plan shows as Pro,
+   free in developer mode.
+
+**Speed.** Without a graphics card a batch of cards can take a minute or two; explanations
+take a few seconds. Small models also make more mistakes than OpenAI's, so expect to fix
+more cards on the review screen. Thinking models (such as `qwen3`) can be faster with
+`OLLAMA_THINK=false`.
+
+**Limits of local mode.** Ollama has no moderation check, so the tutor's safety filter is off.
+That is why the server only accepts `AI_PROVIDER=ollama` and `DEV_FREE_AI` together with
+`DEV_MODE=1`, which production never sets.
+
+**Switching to OpenAI later** needs no code change: set `AI_PROVIDER=openai` and
+`OPENAI_API_KEY`, and the `OPENAI_MODEL_*` settings apply again.
+
+## Run it locally with OpenAI
 
 ```sh
 docker run -d --name aio-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
 export IDENTITY_KEY=$(openssl rand -hex 32) DATA_KEY=$(openssl rand -hex 32)
-export DEV_MODE=1 OPENAI_API_KEY=sk-...      # dev mode prints sign-in codes to the console
+export DEV_MODE=1 AI_PROVIDER=openai OPENAI_API_KEY=sk-...  # dev mode prints sign-in codes
 cargo run -p study-backend                   # listens on :8787; the app's default in dev
 ```
 

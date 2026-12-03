@@ -16,7 +16,7 @@ use study_ai_api::*;
 use crate::billing::parse_subscription;
 use crate::db::{self, Account, Meter};
 use crate::llm::{LlmRequest, LlmResponse};
-use crate::plan::{Entitlement, PlanRow, entitlement};
+use crate::plan::{Entitlement, PlanRow, dev_entitlement, entitlement};
 use crate::{AppError, AppState, crypto, now, prompts};
 
 type St = State<Arc<AppState>>;
@@ -179,7 +179,7 @@ async fn me(State(st): St, a: Authed) -> ApiResult<Me> {
 
 async fn me_for(st: &AppState, account: &Account) -> Result<Me, AppError> {
     let t = now();
-    let ent = entitlement(&account.plan, t);
+    let ent = entitlement_or_dev(st, account, t);
     let trial_available =
         ent.is_none() && !db::trial_claimed(&st.db, &account.identity_hash).await?;
     Ok(match ent {
@@ -529,10 +529,15 @@ fn month(t: i64) -> String {
         .to_string()
 }
 
+/// The account's plan, or free Pro limits when the server runs with `DEV_FREE_AI`.
+fn entitlement_or_dev(st: &AppState, account: &Account, t: i64) -> Option<Entitlement> {
+    entitlement(&account.plan, t).or_else(|| st.cfg.dev_free_ai.then(|| dev_entitlement(t)))
+}
+
 /// Checks before any AI call: a plan, the per-minute rate, and the monthly spending cap.
 async fn gate(st: &AppState, account: &Account) -> Result<Entitlement, AppError> {
     let t = now();
-    let ent = entitlement(&account.plan, t).ok_or_else(|| {
+    let ent = entitlement_or_dev(st, account, t).ok_or_else(|| {
         AppError::new(
             StatusCode::PAYMENT_REQUIRED,
             ErrorCode::NoPlan,

@@ -24,6 +24,17 @@ async fn main() {
             "DEV_MODE is on: sign-in codes print to the console. Never use in production."
         );
     }
+    match cfg.provider {
+        study_backend::config::Provider::Ollama => tracing::warn!(
+            "AI runs on the local Ollama model {} at {} (free, no moderation check on tutor chat).",
+            cfg.ollama.model,
+            cfg.ollama.base_url
+        ),
+        study_backend::config::Provider::OpenAi => tracing::info!("AI runs on OpenAI."),
+    }
+    if cfg.dev_free_ai {
+        tracing::warn!("DEV_FREE_AI is on: everyone signed in gets Pro limits without paying.");
+    }
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
