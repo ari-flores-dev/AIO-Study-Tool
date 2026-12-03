@@ -13,7 +13,12 @@ pub struct Config {
     pub identity_key: [u8; 32],
     /// 32-byte key for AES-GCM encryption of Stripe ids.
     pub data_key: [u8; 32],
+    /// Which model service answers AI requests.
+    pub provider: Provider,
+    /// Model names, prices and the spending cap. With Ollama every model is `OLLAMA_MODEL`
+    /// and costs nothing.
     pub openai: OpenAiConfig,
+    pub ollama: OllamaConfig,
     pub stripe: StripeConfig,
     pub email: EmailConfig,
     /// Optional bearer token for `GET /v1/admin/stats` (aggregate numbers only).
@@ -21,6 +26,9 @@ pub struct Config {
     /// Prints sign-in codes to the console instead of emailing them, and lets the server
     /// start without Stripe or email keys. Never set this in production.
     pub dev_mode: bool,
+    /// Developer mode only: everyone signed in gets Pro limits without a plan, so AI can be
+    /// tried without Stripe.
+    pub dev_free_ai: bool,
     /// AI requests per account per minute.
     pub rate_per_minute: u32,
 }
@@ -39,6 +47,27 @@ pub struct OpenAiConfig {
     pub prices: HashMap<String, (f64, f64)>,
     /// Hard monthly cap on OpenAI spend in US dollars. AI pauses above it.
     pub monthly_cap_usd: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    /// OpenAI's Responses API (production).
+    OpenAi,
+    /// A local model through Ollama, free, for prototyping. Developer mode only, because
+    /// there is no moderation check on tutor chat.
+    Ollama,
+}
+
+#[derive(Debug, Clone)]
+pub struct OllamaConfig {
+    pub base_url: String,
+    pub model: String,
+    /// `OLLAMA_THINK`: `true`/`false` turns a thinking model's reasoning on or off. Unset
+    /// sends nothing and the model decides.
+    pub think: Option<bool>,
+    /// Context window in tokens. Ollama's default is too small for a full page of text plus
+    /// the cards made from it.
+    pub num_ctx: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -97,6 +126,50 @@ impl Config {
             }
         };
         let or = |k: &str, d: &str| get(k).unwrap_or_else(|| d.to_string());
+        let flag = |k: &str| get(k).is_some_and(|v| v == "1" || v == "true");
+
+        // Ollama is the default in developer mode, so AI works locally with no paid key.
+        let provider = match get("AI_PROVIDER").as_deref() {
+            Some("openai") => Provider::OpenAi,
+            Some("ollama") => Provider::Ollama,
+            None if dev_mode => Provider::Ollama,
+            None => Provider::OpenAi,
+            Some(other) => {
+                return Err(ConfigError::Invalid(
+                    "AI_PROVIDER",
+                    format!("{other:?}; use openai or ollama"),
+                ));
+            }
+        };
+        if provider == Provider::Ollama && !dev_mode {
+            return Err(ConfigError::Invalid(
+                "AI_PROVIDER",
+                "ollama is for local prototyping and needs DEV_MODE=1 (it has no moderation check)"
+                    .into(),
+            ));
+        }
+        let dev_free_ai = flag("DEV_FREE_AI");
+        if dev_free_ai && !dev_mode {
+            return Err(ConfigError::Invalid(
+                "DEV_FREE_AI",
+                "needs DEV_MODE=1; never turn it on in production".into(),
+            ));
+        }
+        let ollama = OllamaConfig {
+            base_url: or("OLLAMA_BASE_URL", "http://localhost:11434"),
+            model: or("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL),
+            think: match get("OLLAMA_THINK").as_deref() {
+                None => None,
+                Some("1" | "true") => Some(true),
+                Some("0" | "false") => Some(false),
+                Some(v) => {
+                    return Err(ConfigError::Invalid("OLLAMA_THINK", format!("{v:?}")));
+                }
+            },
+            num_ctx: or("OLLAMA_NUM_CTX", "8192")
+                .parse()
+                .map_err(|e| ConfigError::Invalid("OLLAMA_NUM_CTX", format!("{e}")))?,
+        };
 
         let mut chat_models = HashMap::new();
         chat_models.insert(Tier::Basic, or("OPENAI_MODEL_BASIC", "gpt-6-luna"));
@@ -121,22 +194,38 @@ impl Config {
             }
         }
 
+        let mut prices = parse_prices(&or("OPENAI_PRICES", "gpt-6-luna=0.10/0.50,gpt-6-sol=2/10"))?;
+        let mut cards_model = or("OPENAI_MODEL_CARDS", "gpt-6-luna");
+        let api_key = if provider == Provider::OpenAi {
+            need_live("OPENAI_API_KEY")?
+        } else {
+            // A local model is the same on every plan and costs nothing.
+            for m in chat_models.values_mut() {
+                *m = ollama.model.clone();
+            }
+            cards_model = ollama.model.clone();
+            prices.insert(ollama.model.clone(), (0.0, 0.0));
+            String::new()
+        };
+
         Ok(Config {
             database_url: need("DATABASE_URL")?,
             bind_addr: or("BIND_ADDR", "0.0.0.0:8787"),
             identity_key: key32("IDENTITY_KEY", &need("IDENTITY_KEY")?)?,
             data_key: key32("DATA_KEY", &need("DATA_KEY")?)?,
             openai: OpenAiConfig {
-                api_key: need_live("OPENAI_API_KEY")?,
+                api_key,
                 base_url: or("OPENAI_BASE_URL", "https://api.openai.com/v1"),
                 chat_models,
-                cards_model: or("OPENAI_MODEL_CARDS", "gpt-6-luna"),
+                cards_model,
                 reasoning_effort: get("OPENAI_REASONING_EFFORT"),
-                prices: parse_prices(&or("OPENAI_PRICES", "gpt-6-luna=0.10/0.50,gpt-6-sol=2/10"))?,
+                prices,
                 monthly_cap_usd: or("OPENAI_MONTHLY_CAP_USD", "300")
                     .parse()
                     .map_err(|e| ConfigError::Invalid("OPENAI_MONTHLY_CAP_USD", format!("{e}")))?,
             },
+            provider,
+            ollama,
             stripe: StripeConfig {
                 secret_key: need_live("STRIPE_SECRET_KEY")?,
                 webhook_secret: need_live("STRIPE_WEBHOOK_SECRET")?,
@@ -153,12 +242,17 @@ impl Config {
             },
             admin_token: get("ADMIN_TOKEN"),
             dev_mode,
+            dev_free_ai,
             rate_per_minute: or("AI_RATE_PER_MINUTE", "20")
                 .parse()
                 .map_err(|e| ConfigError::Invalid("AI_RATE_PER_MINUTE", format!("{e}")))?,
         })
     }
 }
+
+/// Small enough for a 16 GB laptop without a graphics card, and multilingual.
+/// `gemma4:e2b` suits 8 GB laptops.
+pub const DEFAULT_OLLAMA_MODEL: &str = "gemma4:e4b";
 
 fn key32(name: &'static str, hex_key: &str) -> Result<[u8; 32], ConfigError> {
     let bytes = hex::decode(hex_key.trim())
@@ -199,8 +293,47 @@ mod tests {
     fn dev_mode_needs_only_database_and_keys() {
         let c = Config::from_lookup(base).unwrap();
         assert!(c.dev_mode);
-        assert_eq!(c.openai.chat_models[&Tier::Pro], "gpt-6-sol");
         assert_eq!(c.openai.prices["gpt-6-luna"], (0.10, 0.50));
+    }
+
+    #[test]
+    fn dev_mode_defaults_to_ollama() {
+        let c = Config::from_lookup(base).unwrap();
+        assert_eq!(c.provider, Provider::Ollama);
+        assert_eq!(c.ollama.base_url, "http://localhost:11434");
+        assert_eq!(c.openai.cards_model, DEFAULT_OLLAMA_MODEL);
+        assert_eq!(c.openai.chat_models[&Tier::Pro], DEFAULT_OLLAMA_MODEL);
+        assert_eq!(c.openai.prices[DEFAULT_OLLAMA_MODEL], (0.0, 0.0));
+        assert!(!c.dev_free_ai);
+    }
+
+    #[test]
+    fn openai_can_still_be_picked_in_dev_mode() {
+        let c = Config::from_lookup(|k| match k {
+            "AI_PROVIDER" => Some("openai".into()),
+            _ => base(k),
+        })
+        .unwrap();
+        assert_eq!(c.provider, Provider::OpenAi);
+        assert_eq!(c.openai.chat_models[&Tier::Pro], "gpt-6-sol");
+    }
+
+    #[test]
+    fn ollama_and_free_ai_need_dev_mode() {
+        for (k, v) in [("AI_PROVIDER", "ollama"), ("DEV_FREE_AI", "1")] {
+            let err = Config::from_lookup(|key| match key {
+                "DEV_MODE" => None,
+                _ if key == k => Some(v.into()),
+                _ => base(key),
+            });
+            assert!(matches!(err, Err(ConfigError::Invalid(name, _)) if name == k));
+        }
+        let c = Config::from_lookup(|k| match k {
+            "DEV_FREE_AI" => Some("1".into()),
+            _ => base(k),
+        })
+        .unwrap();
+        assert!(c.dev_free_ai);
     }
 
     #[test]

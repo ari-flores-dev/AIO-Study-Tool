@@ -178,7 +178,9 @@
       {@const left = daysLeft(me)}
       <p>
         <strong>{planName(me.plan.tier)}{me.plan.source === "trial" ? " free trial" : ""}</strong>
-        {#if me.plan.source === "trial"}
+        {#if me.plan.source === "dev"}
+          · free, because the AI server runs in developer mode.
+        {:else if me.plan.source === "trial"}
           · ends {date(me.plan.ends_at)}. Nothing is charged when it ends.
         {:else if me.plan.cancel_at_period_end}
           · cancelled, AI works until {date(me.plan.ends_at)}
@@ -213,6 +215,8 @@
           <button onclick={manage} disabled={busy}>Manage billing…</button>
         {:else if me.plan.source === "trial"}
           <button onclick={cancel} disabled={busy}>End trial now</button>
+        {:else if me.plan.source === "dev"}
+          <p class="muted small">Nothing to manage: no plan or payment is involved.</p>
         {:else}
           <p class="muted small">This plan is managed in the App Store or Google Play.</p>
         {/if}
