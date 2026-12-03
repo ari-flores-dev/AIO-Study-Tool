@@ -2,6 +2,7 @@
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { api, errorText, type AppInfo, type BackupInfo } from "./api";
   import { isMobile } from "./platform";
+  import AiAccount from "./AiAccount.svelte";
 
   let { info, onback, onchange }: { info: AppInfo; onback: () => void; onchange: () => void } = $props();
   let error = $state("");
@@ -98,8 +99,11 @@
     <p class="muted small">
       A crash report holds the app version, your operating system and where the error happened. No card text, file
       names or account details. Reports are kept on this device for now; sending them will be optional too.
+      AI features, if you use them, are covered in the AI section below.
     </p>
   </div>
+
+  <AiAccount />
 
   <div class="card backups">
     <h2>Backups</h2>

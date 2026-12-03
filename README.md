@@ -4,8 +4,9 @@ A study app that brings together Anki-style spaced repetition, Quizlet-style stu
 Duolingo-style lesson paths, for language learning and for premed and medical school.
 Built with Rust and Tauri 2, for Windows, macOS, Linux, iOS and Android.
 
-Milestones 1 to 4 are built: spaced repetition, study modes and import. AI, lessons and
-store releases on phones come next. The app already builds for iOS and Android.
+Milestones 1 to 5 are built: spaced repetition, study modes, import, and paid AI features
+through a backend you host. Lessons and store releases on phones come next. The app already
+builds for iOS and Android.
 
 ![Studying an image card](docs/screenshots/study.png)
 
@@ -59,6 +60,23 @@ store releases on phones come next. The app already builds for iOS and Android.
 
 ![Reviewing a PDF import](docs/screenshots/import-review.png)
 
+**AI (milestone 5)**
+
+- Sign in with a code sent to your email; the email itself is never stored. Studying,
+  importing and everything else still works signed out and offline.
+- Plans: Basic $4.99, Plus $9.99, Pro $19.99 a month (a third off yearly), and a 7-day Plus
+  trial with no card that simply stops when it ends. Paid through Stripe on desktop.
+- Cancel in one click in Settings, no questions; AI keeps working until the paid period ends.
+- On the import review screen, "Make cards with AI" turns a page's text (never the file)
+  into draft cards tagged `ai-generated`, for you to check before saving.
+- While studying, "Explain with AI" and "Ask the tutor" help with the card in front of you.
+- A first-use notice says what is sent and where, with the medical disclaimer.
+- The backend (`backend/`) holds the OpenAI key, checks each plan's monthly limits and
+  stores no study material, names, emails or IP addresses. See
+  [backend/README.md](backend/README.md) for what it stores and how to deploy it.
+
+![AI plans in Settings](docs/screenshots/ai-settings.png)
+
 ## Layout
 
 ```
@@ -70,6 +88,8 @@ crates/
   modes/                study modes and answer checking; no IO
   import/               Anki/CSV/Quizlet parsing, card proposals from page text, photos, OCR
                         (ocrs for Latin script, PaddleOCR models for the others)
+  ai-api/               the JSON the app and the AI backend exchange, plans and limits
+backend/                the AI backend you host: Axum + Postgres, Stripe, OpenAI (container)
 app/
   package.json          frontend tooling (Vite, Svelte 5, TypeScript)
   ui/                   the web UI shown in the Tauri window
@@ -77,8 +97,8 @@ app/
 .github/workflows/      CI: lint and tests, then unsigned builds for all three desktops
 ```
 
-No core crate depends on Tauri, so study logic is plain Rust with tests. Crates for lessons and
-AI arrive with their milestones.
+No core crate depends on Tauri, so study logic is plain Rust with tests. A crate for lessons
+arrives with its milestone.
 
 ## Develop
 
@@ -127,7 +147,7 @@ account and a Play Console upload key.
 Checks (the same ones CI runs):
 
 ```sh
-cargo test --workspace
+TEST_DATABASE_URL=postgres://... cargo test --workspace   # backend API tests need Postgres
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 cd app && npm run check
@@ -150,6 +170,6 @@ The collection is in the app's data folder (shown in Settings):
 2. **Spaced repetition** (done): review history stats, FSRS tuned to your own reviews, backups, undo.
 3. **Study modes** (done): Flashcards, Learn, Write, Match, Test.
 4. **Import** (done): PDF and photos with offline OCR, Anki, Quizlet and CSV.
-5. AI backend: card generation, explanations and grading, subscriptions.
+5. **AI** (done): hosted backend, sign-in, Basic/Plus/Pro with Stripe, trial, card generation, explanations, tutor.
 6. Lesson paths and starter courses.
 7. Mobile release (the app already builds for iOS and Android; store release needs signing).

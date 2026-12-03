@@ -3,6 +3,7 @@
   import { describeInterval, formatInterval } from "./format";
   import SideView from "./SideView.svelte";
   import { deckLanguages } from "./deckLanguages";
+  import AiHelp from "./AiHelp.svelte";
 
   let { deckId, onexit }: { deckId: string | null; onexit: () => void } = $props();
 
@@ -126,6 +127,12 @@
         <SideView side={current.back} label="Answer" {language} />
       {/if}
     </div>
+
+    {#if revealed}
+      {#key current.card.id}
+        <AiHelp front={current.front} back={current.back} {language} />
+      {/key}
+    {/if}
 
     <div class="answer-bar">
       {#if !revealed}

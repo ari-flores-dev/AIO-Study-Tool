@@ -4,6 +4,7 @@
 //! Database work runs on Tauri's blocking thread pool behind one lock, so the webview never
 //! waits on disk.
 
+mod ai;
 mod crash;
 mod imports;
 mod media_protocol;
@@ -30,6 +31,7 @@ struct AppState {
     col: Arc<Mutex<Collection>>,
     sessions: sessions::Sessions,
     ocr: imports::OcrState,
+    ai: ai::AiState,
 }
 
 type CmdResult<T> = Result<T, String>;
@@ -342,11 +344,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol("media", media_protocol::handle)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let col = Collection::open(&data_dir.join("collection"))?;
             let crash_on = col.setting(CRASH_SETTING)?.as_deref() == Some("on");
+            let ai_server = col
+                .setting(ai::SERVER_SETTING)?
+                .unwrap_or_else(ai::default_server);
             crash::install(
                 app.path().app_log_dir()?.join("crash-reports"),
                 app.package_info().version.to_string(),
@@ -373,6 +379,7 @@ pub fn run() {
                 col,
                 sessions: sessions::Sessions::default(),
                 ocr: imports::OcrState::new(app.handle().clone(), ocr_dir),
+                ai: ai::AiState::new(ai_server, data_dir),
             });
             Ok(())
         })
@@ -426,6 +433,23 @@ pub fn run() {
             imports::commit_import,
             imports::use_job_image,
             imports::ocr_available,
+            ai::ai_status,
+            ai::ai_set_consent,
+            ai::ai_set_server,
+            ai::ai_sign_in_start,
+            ai::ai_sign_in_verify,
+            ai::ai_sign_out,
+            ai::ai_delete_account,
+            ai::ai_start_trial,
+            ai::ai_cancel,
+            ai::ai_resume,
+            ai::ai_checkout,
+            ai::ai_manage_billing,
+            ai::ai_cards,
+            ai::ai_explain,
+            ai::ai_tutor,
+            ai::ai_distractors,
+            ai::ai_grade,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");
