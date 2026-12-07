@@ -16,6 +16,7 @@ mod anki;
 mod backup;
 pub mod jobs;
 mod legacy;
+pub mod materials;
 pub mod media;
 mod stats;
 
@@ -81,6 +82,7 @@ pub type Result<T> = std::result::Result<T, StorageError>;
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_study_modes_and_import.sql"),
+    include_str!("migrations/0003_materials_and_lessons.sql"),
 ];
 
 /// Settings key holding FSRS parameters tuned to this user, as a JSON list of numbers.

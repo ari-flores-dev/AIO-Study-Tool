@@ -1,0 +1,14 @@
+[package]
+name = "study-lessons"
+description = "Duolingo-style lessons: units of short lessons made of teaching slides, flashcards and quizzes, built from the learner's material (with its pictures), and choosing which parts of the material the AI tutor sees."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+study-core.workspace = true
+study-ai-api.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

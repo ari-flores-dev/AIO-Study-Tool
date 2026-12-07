@@ -10,6 +10,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use study_core::{Millis, new_id};
 use study_import::Draft;
+use study_import::figures::FoundFigure;
 
 use crate::{Collection, Result, StorageError};
 
@@ -25,6 +26,9 @@ pub struct ImportPage {
     /// True when the text came from OCR rather than a text layer.
     #[serde(default)]
     pub ocr: bool,
+    /// Pictures found on the page (diagrams, photos, tables), suggested for cards and lessons.
+    #[serde(default)]
+    pub figures: Vec<FoundFigure>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

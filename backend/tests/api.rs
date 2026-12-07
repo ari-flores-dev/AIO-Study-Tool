@@ -36,6 +36,22 @@ impl Llm for FakeLlm {
             .to_string(),
             Some("options") => json!({"options": ["Ribosome", "mitochondria", "Nucleus"]}).to_string(),
             Some("grade") => json!({"verdict": "partly_correct", "feedback": "Close."}).to_string(),
+            Some("lessons") => {
+                let step = |kind: &str, figure: &str| json!({
+                    "kind": kind, "title": "Phases", "body": "- Prophase\n- Metaphase",
+                    "front": "First phase of mitosis?", "back": "Prophase",
+                    "question": "Which phase comes first?", "options": ["Metaphase", "Prophase", "Anaphase"],
+                    "answer": 1, "explanation": "Prophase starts mitosis.", "figure": figure
+                });
+                json!({"title": "Mitosis", "summary": "How cells divide.", "lessons": [
+                    {"title": "The phases", "objectives": ["Name the phases"],
+                     "steps": [step("teach", "f1"), step("card", "f9"), step("quiz", "")]}
+                ]})
+                .to_string()
+            }
+            _ if req.system.contains("study material") => {
+                "Mitosis has four phases (Page 2).\n[[fig:f1]]\nSee also [[fig:nope]].".to_string()
+            }
             _ => "Because it makes ATP.".to_string(),
         };
         self.calls.lock().unwrap().push(req);
@@ -296,6 +312,88 @@ async fn dev_free_ai_needs_no_plan() {
         .req("POST", "/v1/billing/cancel", Some(&token), None)
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+fn material() -> Value {
+    json!({
+        "title": "Bio 101.pdf",
+        "excerpts": [{"label": "Page 2", "text": "Mitosis has four phases: prophase, metaphase, anaphase, telophase."}],
+        "figures": [{"id": "f1", "caption": "Figure 1. Mitosis", "label": "Page 2"}],
+        "subject": "science"
+    })
+}
+
+#[tokio::test]
+async fn tutoring_and_lessons_from_material() {
+    let Some(h) = harness_with("1000", true).await else {
+        return;
+    };
+    let token = h.sign_in("study@example.com").await;
+
+    let mut chat = material();
+    chat["messages"] = json!([{"role": "user", "text": "Teach me mitosis"}]);
+    let (s, v) = h
+        .req("POST", "/v1/ai/study", Some(&token), Some(chat.clone()))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["figures"], json!(["f1"]));
+    assert!(v["text"].as_str().unwrap().contains("[[fig:f1]]"));
+    assert!(!v["text"].as_str().unwrap().contains("nope"));
+    assert_eq!(v["usage"]["chat"], 1);
+    {
+        let calls = h.llm.calls.lock().unwrap();
+        let sys = &calls.last().unwrap().system;
+        assert!(sys.contains("Mitosis has four phases") && sys.contains("f1 (Page 2)"));
+    }
+
+    chat["messages"] = json!([{"role": "user", "text": "FLAGME"}]);
+    let (s, _) = h
+        .req("POST", "/v1/ai/study", Some(&token), Some(chat.clone()))
+        .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let mut empty = chat.clone();
+    empty["excerpts"] = json!([]);
+    empty["messages"] = json!([{"role": "user", "text": "hi"}]);
+    let (s, _) = h
+        .req("POST", "/v1/ai/study", Some(&token), Some(empty))
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let mut long = chat.clone();
+    long["excerpts"] = json!([{"label": "Page 1", "text": "x".repeat(12_001)}]);
+    long["messages"] = json!([{"role": "user", "text": "hi"}]);
+    let (s, _) = h
+        .req("POST", "/v1/ai/study", Some(&token), Some(long))
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let mut bad_fig = chat.clone();
+    bad_fig["figures"] = json!([{"id": "f]]1", "caption": "", "label": ""}]);
+    bad_fig["messages"] = json!([{"role": "user", "text": "hi"}]);
+    let (s, _) = h
+        .req("POST", "/v1/ai/study", Some(&token), Some(bad_fig))
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let mut plan = material();
+    plan["lessons"] = json!(3);
+    plan["focus"] = json!("exam on chapter 3");
+    let (s, v) = h
+        .req("POST", "/v1/ai/lessons", Some(&token), Some(plan))
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let steps = &v["plan"]["lessons"][0]["steps"];
+    assert_eq!(steps.as_array().unwrap().len(), 3);
+    assert_eq!(steps[0]["kind"], "teach");
+    assert_eq!(steps[0]["figure"], "f1");
+    assert_eq!(
+        steps[1]["figure"],
+        Value::Null,
+        "an unknown picture id is dropped"
+    );
+    assert_eq!(steps[2]["answer"], 1);
+    assert_eq!(v["usage"]["lessons"], 1);
 }
 
 #[tokio::test]

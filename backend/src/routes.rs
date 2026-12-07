@@ -46,6 +46,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/ai/tutor", post(ai_tutor))
         .route("/v1/ai/distractors", post(ai_distractors))
         .route("/v1/ai/grade", post(ai_grade))
+        .route("/v1/ai/study", post(ai_study))
+        .route("/v1/ai/lessons", post(ai_lessons))
         .route("/v1/admin/stats", get(admin_stats))
         .layer(DefaultBodyLimit::max(256 * 1024))
         .layer(tower_http::trace::TraceLayer::new_for_http())
@@ -663,7 +665,12 @@ struct CardsOut {
 }
 
 /// Keep cards that are well formed: text on the front, an answer, and real cloze markup.
-pub fn clean_cards(cards: Vec<GeneratedCard>, max: usize) -> Vec<GeneratedCard> {
+/// A figure id the request didn't list is dropped.
+pub fn clean_cards(
+    cards: Vec<GeneratedCard>,
+    max: usize,
+    figures: &[FigureRef],
+) -> Vec<GeneratedCard> {
     let mut seen = std::collections::HashSet::new();
     cards
         .into_iter()
@@ -672,6 +679,7 @@ pub fn clean_cards(cards: Vec<GeneratedCard>, max: usize) -> Vec<GeneratedCard> 
             front: clip(&c.front, MAX_FIELD_CHARS),
             back: clip(&c.back, MAX_FIELD_CHARS),
             source_quote: clip(&c.source_quote, 300),
+            figure: known_figure(c.figure.as_deref(), figures),
         })
         .filter(|c| !c.front.is_empty())
         .filter(|c| match c.kind {
@@ -693,13 +701,14 @@ async fn ai_cards(State(st): St, a: Authed, body: Bytes) -> ApiResult<CardsRespo
     if let Some(f) = &req.focus {
         check_len("The focus", f, 300)?;
     }
+    check_figures(&req.figures)?;
     let want = req.max_cards.clamp(1, MAX_CARDS_PER_REQUEST);
     let ent = gate(&st, &a.account).await?;
     let granted = reserve(&st, &a.account, &ent, Meter::Cards, want).await?;
     let llm_req = LlmRequest {
         model: st.cfg.openai.cards_model.clone(),
         system: prompts::cards_system(req.subject, req.language.as_deref(), req.focus.as_deref()),
-        messages: vec![("user", prompts::cards_user(text, granted))],
+        messages: vec![("user", prompts::cards_user(text, granted, &req.figures))],
         schema: Some(("cards", prompts::cards_schema())),
         max_output_tokens: 1_000 + granted * 250,
     };
@@ -723,7 +732,7 @@ async fn ai_cards(State(st): St, a: Authed, body: Bytes) -> ApiResult<CardsRespo
         refund(&st, &a.account, &ent, Meter::Cards, granted).await;
         return Err(unavailable());
     };
-    let cards = clean_cards(cards, granted as usize);
+    let cards = clean_cards(cards, granted as usize, &req.figures);
     refund(
         &st,
         &a.account,
@@ -935,6 +944,314 @@ async fn ai_grade(State(st): St, a: Authed, body: Bytes) -> ApiResult<GradeRespo
 }
 
 // ---------------------------------------------------------------------------------------
+// Studying the learner's own material: tutor chat and lesson plans.
+
+/// The id if the request listed a figure with it, else `None` (models sometimes invent).
+fn known_figure(id: Option<&str>, figures: &[FigureRef]) -> Option<String> {
+    let id = id?.trim();
+    figures.iter().any(|f| f.id == id).then(|| id.to_string())
+}
+
+fn check_figures(figures: &[FigureRef]) -> Result<(), AppError> {
+    if figures.len() > MAX_FIGURES {
+        return Err(AppError::bad("Too many pictures in one request."));
+    }
+    for f in figures {
+        if !is_figure_id(&f.id) {
+            return Err(AppError::bad("A picture id is not valid."));
+        }
+        check_len("A picture caption", &f.caption, 300)?;
+        check_len("A page label", &f.label, 40)?;
+    }
+    Ok(())
+}
+
+fn check_material(
+    title: &str,
+    excerpts: &[Excerpt],
+    figures: &[FigureRef],
+) -> Result<(), AppError> {
+    check_len("The title", title, 200)?;
+    if excerpts.is_empty() || excerpts.iter().all(|e| e.text.trim().is_empty()) {
+        return Err(AppError::bad(
+            "There's no text from your material to study.",
+        ));
+    }
+    if excerpts.len() > MAX_EXCERPTS {
+        return Err(AppError::bad("Too many pages in one request."));
+    }
+    let total: usize = excerpts.iter().map(|e| e.text.chars().count()).sum();
+    if total > MAX_MATERIAL_CHARS {
+        return Err(AppError::bad("The material sent is too long."));
+    }
+    for e in excerpts {
+        check_len("A page label", &e.label, 40)?;
+    }
+    check_figures(figures)
+}
+
+/// Keep `[[fig:ID]]` markers for listed pictures, on lines of their own, and drop the rest.
+/// Returns the text and the ids shown, in order, without repeats.
+pub fn clean_reply_figures(text: &str, figures: &[FigureRef]) -> (String, Vec<String>) {
+    let mut out = String::new();
+    let mut shown: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("[[fig:") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 6..];
+        let Some(end) = after.find("]]") else {
+            rest = after;
+            break;
+        };
+        let id = after[..end].trim();
+        if figures.iter().any(|f| f.id == id) && !shown.iter().any(|s| s == id) {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(&format!("[[fig:{id}]]\n"));
+            shown.push(id.to_string());
+        }
+        rest = after[end + 2..].trim_start_matches([' ', '\t']);
+        rest = rest.strip_prefix('\n').unwrap_or(rest);
+    }
+    out.push_str(rest);
+    (out.trim().to_string(), shown)
+}
+
+async fn ai_study(State(st): St, a: Authed, body: Bytes) -> ApiResult<StudyChatResponse> {
+    let req: StudyChatRequest = parse(&body)?;
+    check_material(&req.title, &req.excerpts, &req.figures)?;
+    if req.messages.is_empty() || req.messages.len() > MAX_TUTOR_TURNS {
+        return Err(AppError::bad(
+            "The conversation is too long. Start a new one.",
+        ));
+    }
+    for m in &req.messages {
+        check_len("A message", &m.text, MAX_FIELD_CHARS)?;
+    }
+    let last = req.messages.last().expect("not empty");
+    if last.role != Role::User || last.text.trim().is_empty() {
+        return Err(AppError::bad("The last message must be the learner's."));
+    }
+    let ent = gate(&st, &a.account).await?;
+    if st.llm.flagged(&last.text).await.map_err(|e| {
+        tracing::error!("{e}");
+        unavailable()
+    })? {
+        return Err(flagged());
+    }
+    reserve(&st, &a.account, &ent, Meter::Chat, 1).await?;
+    let res = call(
+        &st,
+        LlmRequest {
+            model: chat_model(&st, ent.plan.tier),
+            system: prompts::study_system(
+                req.subject,
+                req.language.as_deref(),
+                &req.title,
+                &req.excerpts,
+                &req.figures,
+            ),
+            messages: prompts::tutor_messages(&req.messages),
+            schema: None,
+            max_output_tokens: 2_000,
+        },
+    )
+    .await;
+    let res = match res {
+        Ok(r) => r,
+        Err(e) => {
+            refund(&st, &a.account, &ent, Meter::Chat, 1).await;
+            return Err(e);
+        }
+    };
+    if st.llm.flagged(&res.text).await.unwrap_or(false) {
+        return Err(flagged());
+    }
+    let (text, figures) = clean_reply_figures(res.text.trim(), &req.figures);
+    Ok(Json(StudyChatResponse {
+        text,
+        figures,
+        usage: usage_now(&st, &a.account, &ent).await?,
+    }))
+}
+
+/// The flat step the model writes (every field present, unused ones empty).
+#[derive(serde::Deserialize)]
+struct StepOut {
+    kind: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    front: String,
+    #[serde(default)]
+    back: String,
+    #[serde(default)]
+    question: String,
+    #[serde(default)]
+    options: Vec<String>,
+    #[serde(default)]
+    answer: i64,
+    #[serde(default)]
+    explanation: String,
+    #[serde(default)]
+    figure: String,
+}
+
+#[derive(serde::Deserialize)]
+struct LessonOut {
+    title: String,
+    #[serde(default)]
+    objectives: Vec<String>,
+    #[serde(default)]
+    steps: Vec<StepOut>,
+}
+
+#[derive(serde::Deserialize)]
+struct PlanOut {
+    title: String,
+    #[serde(default)]
+    summary: String,
+    lessons: Vec<LessonOut>,
+}
+
+fn clean_step(s: StepOut, figures: &[FigureRef]) -> Option<PlannedStep> {
+    let figure = known_figure(Some(&s.figure), figures);
+    match s.kind.as_str() {
+        "teach" => {
+            let body = clip(&s.body, MAX_FIELD_CHARS);
+            (!body.is_empty() || figure.is_some()).then(|| PlannedStep::Teach {
+                title: clip(&s.title, 200),
+                body,
+                figure,
+            })
+        }
+        "card" => {
+            let (front, back) = (
+                clip(&s.front, MAX_FIELD_CHARS),
+                clip(&s.back, MAX_FIELD_CHARS),
+            );
+            (!front.is_empty() && !back.is_empty()).then_some(PlannedStep::Card {
+                front,
+                back,
+                figure,
+            })
+        }
+        "quiz" => {
+            let question = clip(&s.question, MAX_FIELD_CHARS);
+            let answer = usize::try_from(s.answer).ok()?;
+            let right = clip(s.options.get(answer)?, 500);
+            // Drop empty and repeated options, keeping track of where the right one went.
+            let mut options: Vec<String> = Vec::new();
+            for o in &s.options {
+                let o = clip(o, 500);
+                if !o.is_empty() && !options.iter().any(|x| x.eq_ignore_ascii_case(&o)) {
+                    options.push(o);
+                }
+            }
+            options.truncate(5);
+            let answer = options.iter().position(|o| *o == right)?;
+            (!question.is_empty() && options.len() >= 2).then(|| PlannedStep::Quiz {
+                question,
+                options,
+                answer: answer as u32,
+                explanation: clip(&s.explanation, MAX_FIELD_CHARS),
+                figure,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Check a plan from the model: known kinds, real answers, known pictures, sane sizes.
+/// Lessons left with no steps are dropped.
+fn clean_plan(out: PlanOut, max_lessons: usize, figures: &[FigureRef]) -> Option<LessonPlan> {
+    let lessons: Vec<PlannedLesson> = out
+        .lessons
+        .into_iter()
+        .filter_map(|l| {
+            let steps: Vec<PlannedStep> = l
+                .steps
+                .into_iter()
+                .filter_map(|s| clean_step(s, figures))
+                .take(MAX_STEPS_PER_LESSON)
+                .collect();
+            let title = clip(&l.title, 200);
+            (!steps.is_empty() && !title.is_empty()).then(|| PlannedLesson {
+                title,
+                objectives: l
+                    .objectives
+                    .iter()
+                    .map(|o| clip(o, 300))
+                    .filter(|o| !o.is_empty())
+                    .take(4)
+                    .collect(),
+                steps,
+            })
+        })
+        .take(max_lessons)
+        .collect();
+    (!lessons.is_empty()).then(|| LessonPlan {
+        title: clip(&out.title, 200),
+        summary: clip(&out.summary, 500),
+        lessons,
+    })
+}
+
+async fn ai_lessons(State(st): St, a: Authed, body: Bytes) -> ApiResult<LessonPlanResponse> {
+    let req: LessonPlanRequest = parse(&body)?;
+    check_material(&req.title, &req.excerpts, &req.figures)?;
+    if let Some(f) = &req.focus {
+        check_len("The goal", f, 300)?;
+    }
+    let lessons = req.lessons.clamp(1, MAX_LESSONS_PER_PLAN);
+    let ent = gate(&st, &a.account).await?;
+    reserve(&st, &a.account, &ent, Meter::Lessons, 1).await?;
+    let llm_req = LlmRequest {
+        model: chat_model(&st, ent.plan.tier),
+        system: prompts::lessons_system(req.subject, req.language.as_deref(), req.focus.as_deref()),
+        messages: vec![(
+            "user",
+            prompts::lessons_user(&req.title, &req.excerpts, &req.figures, lessons),
+        )],
+        schema: Some(("lessons", prompts::lessons_schema())),
+        max_output_tokens: 1_200 + lessons * 900,
+    };
+    // One retry on output that doesn't parse or has nothing usable, then give up.
+    let mut plan = None;
+    for _ in 0..2 {
+        match call(&st, llm_req.clone()).await {
+            Ok(res) => {
+                if let Some(p) = serde_json::from_str::<PlanOut>(&res.text)
+                    .ok()
+                    .and_then(|o| clean_plan(o, lessons as usize, &req.figures))
+                {
+                    plan = Some(p);
+                    break;
+                }
+            }
+            Err(e) => {
+                refund(&st, &a.account, &ent, Meter::Lessons, 1).await;
+                return Err(e);
+            }
+        }
+    }
+    let Some(mut plan) = plan else {
+        refund(&st, &a.account, &ent, Meter::Lessons, 1).await;
+        return Err(unavailable());
+    };
+    if plan.title.is_empty() {
+        plan.title = clip(&req.title, 200);
+    }
+    Ok(Json(LessonPlanResponse {
+        plan,
+        usage: usage_now(&st, &a.account, &ent).await?,
+    }))
+}
+
+// ---------------------------------------------------------------------------------------
 // Operator view: aggregate numbers only. There is no endpoint that lists people.
 
 async fn admin_stats(State(st): St, headers: HeaderMap) -> ApiResult<Value> {
@@ -985,6 +1302,15 @@ mod tests {
             front: front.into(),
             back: back.into(),
             source_quote: String::new(),
+            figure: Some("f1".into()),
+        }
+    }
+
+    fn fig(id: &str) -> FigureRef {
+        FigureRef {
+            id: id.into(),
+            caption: String::new(),
+            label: String::new(),
         }
     }
 
@@ -1000,9 +1326,144 @@ mod tests {
                 card(CardKind::Basic, "Q3", "A3"),
             ],
             2,
+            &[fig("f2")],
         );
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].front, "Q1");
         assert_eq!(out[1].kind, CardKind::Cloze);
+        // f1 wasn't in the request, so it's dropped.
+        assert_eq!(out[0].figure, None);
+    }
+
+    #[test]
+    fn reply_figures_keep_known_ids_on_their_own_lines() {
+        let figs = [fig("f1"), fig("f2")];
+        let (text, ids) = clean_reply_figures(
+            "Look at this: [[fig:f2]] it shows mitosis.\n[[fig:f9]]\nAnd again [[fig:f2]]. Also [[fig:f1]]",
+            &figs,
+        );
+        assert_eq!(ids, vec!["f2", "f1"]);
+        assert_eq!(
+            text,
+            "Look at this: \n[[fig:f2]]\nit shows mitosis.\nAnd again . Also \n[[fig:f1]]"
+        );
+        let (t, ids) = clean_reply_figures("no pictures [[fig:", &figs);
+        assert!(ids.is_empty());
+        assert_eq!(t, "no pictures");
+    }
+
+    fn step(kind: &str) -> StepOut {
+        StepOut {
+            kind: kind.into(),
+            title: "T".into(),
+            body: "B".into(),
+            front: "F".into(),
+            back: "K".into(),
+            question: "Q?".into(),
+            options: vec!["a".into(), "".into(), "b".into(), "A".into(), "c".into()],
+            answer: 2,
+            explanation: "because".into(),
+            figure: "f1".into(),
+        }
+    }
+
+    #[test]
+    fn plans_are_cleaned() {
+        let figs = [fig("f1")];
+        let quiz = clean_step(step("quiz"), &figs).unwrap();
+        assert_eq!(
+            quiz,
+            PlannedStep::Quiz {
+                question: "Q?".into(),
+                options: vec!["a".into(), "b".into(), "c".into()],
+                answer: 1,
+                explanation: "because".into(),
+                figure: Some("f1".into()),
+            }
+        );
+        // An answer pointing at nothing makes the question useless.
+        assert!(
+            clean_step(
+                StepOut {
+                    answer: 9,
+                    ..step("quiz")
+                },
+                &figs
+            )
+            .is_none()
+        );
+        assert!(
+            clean_step(
+                StepOut {
+                    answer: -1,
+                    ..step("quiz")
+                },
+                &figs
+            )
+            .is_none()
+        );
+        assert!(clean_step(step("video"), &figs).is_none());
+        assert!(
+            clean_step(
+                StepOut {
+                    back: " ".into(),
+                    ..step("card")
+                },
+                &figs
+            )
+            .is_none()
+        );
+        let teach = clean_step(
+            StepOut {
+                figure: "f7".into(),
+                ..step("teach")
+            },
+            &figs,
+        )
+        .unwrap();
+        assert_eq!(teach.figure(), None);
+
+        let out = PlanOut {
+            title: "Cells".into(),
+            summary: "s".into(),
+            lessons: vec![
+                LessonOut {
+                    title: "One".into(),
+                    objectives: vec!["x".into(), " ".into()],
+                    steps: vec![step("teach"), step("card")],
+                },
+                LessonOut {
+                    title: "Empty".into(),
+                    objectives: vec![],
+                    steps: vec![step("nope")],
+                },
+                LessonOut {
+                    title: "Two".into(),
+                    objectives: vec![],
+                    steps: vec![step("quiz")],
+                },
+                LessonOut {
+                    title: "Three".into(),
+                    objectives: vec![],
+                    steps: vec![step("quiz")],
+                },
+            ],
+        };
+        let plan = clean_plan(out, 2, &figs).unwrap();
+        assert_eq!(plan.lessons.len(), 2);
+        assert_eq!(plan.lessons[0].objectives, vec!["x"]);
+        assert_eq!(plan.lessons[1].title, "Two");
+        assert!(
+            clean_plan(
+                PlanOut {
+                    title: "t".into(),
+                    summary: String::new(),
+                    lessons: vec![]
+                },
+                3,
+                &figs
+            )
+            .is_none()
+        );
     }
 }

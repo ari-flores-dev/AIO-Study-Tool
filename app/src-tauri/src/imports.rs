@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use study_core::Language;
 use study_import::delimited::{self, ColumnMap, DelimitedOptions};
+use study_import::figures::{self, FoundFigure};
 use study_import::paddle::{self, Script};
 use study_import::{Draft, TextItem, ocr::Ocr, photo, propose};
 use study_storage::{AnkiReport, ImportJob, ImportPage, JobSummary, MediaInfo};
@@ -148,14 +149,14 @@ impl OcrState {
     }
 }
 
-fn header(req: &Request<'_>, name: &str) -> Option<String> {
+pub(crate) fn header(req: &Request<'_>, name: &str) -> Option<String> {
     req.headers()
         .get(name)
         .and_then(|v| v.to_str().ok())
         .map(percent_decode)
 }
 
-fn raw_body(req: &Request<'_>) -> CmdResult<Vec<u8>> {
+pub(crate) fn raw_body(req: &Request<'_>) -> CmdResult<Vec<u8>> {
     match req.body() {
         InvokeBody::Raw(b) => Ok(b.clone()),
         _ => Err("expected the file as raw bytes".into()),
@@ -332,6 +333,7 @@ fn add_page(
     items: &[TextItem],
     image: Option<String>,
     ocr: bool,
+    figures: Vec<FoundFigure>,
 ) -> usize {
     let lines = propose::lines(items);
     let text = lines
@@ -352,6 +354,7 @@ fn add_page(
         image,
         text,
         ocr,
+        figures,
     });
     job.data.pages.sort_by_key(|p| p.number);
     job.data.drafts.retain(|d| d.page != Some(number));
@@ -360,17 +363,25 @@ fn add_page(
     n
 }
 
-/// A PDF page with a text layer: its text runs with positions, from pdf.js.
+/// A PDF page with a text layer: its text runs with positions, from pdf.js, and the boxes
+/// of the images drawn on it (`images`, same units; the page is `width` × `height`).
 #[tauri::command]
 pub async fn add_pdf_page(
     job_id: String,
     number: u32,
     items: Vec<TextItem>,
+    images: Option<Vec<TextItem>>,
+    width: Option<f32>,
+    height: Option<f32>,
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<usize> {
+    let found = match (images, width, height) {
+        (Some(b), Some(w), Some(h)) => figures::from_boxes(&b, &items, w, h),
+        _ => Vec::new(),
+    };
     with_col(&state, move |c| {
         let mut job = c.import_job(&job_id)?;
-        let n = add_page(&mut job, number, &items, None, false);
+        let n = add_page(&mut job, number, &items, None, false, found);
         c.save_import_job(&job, now_ms())?;
         Ok(n)
     })
@@ -405,7 +416,7 @@ pub async fn add_image_page(
     let ocr = state.ocr.clone();
 
     // Decode and recognise outside the collection lock: OCR takes a few seconds.
-    let (jpeg, items) = tauri::async_runtime::spawn_blocking(move || -> CmdResult<_> {
+    let (jpeg, items, found) = tauri::async_runtime::spawn_blocking(move || -> CmdResult<_> {
         let img = photo::load(&bytes).map_err(|e| {
             format!("{e}. Photos must be JPEG, PNG, WebP, GIF or BMP (iPhone HEIC photos need converting first).")
         })?;
@@ -415,7 +426,9 @@ pub async fn add_image_page(
         } else {
             Vec::new()
         };
-        Ok((jpeg, items))
+        // Pictures on the page, found around the text OCR read.
+        let found = figures::detect(&img, &items);
+        Ok((jpeg, items, found))
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -427,7 +440,7 @@ pub async fn add_image_page(
         let name = format!("page-{number:04}.jpg");
         std::fs::write(c.job_dir(&job_id)?.join(&name), &jpeg)?;
         let chars = items.iter().map(|i| i.text.chars().count()).sum();
-        let drafts = add_page(&mut job, number, &items, Some(name), true);
+        let drafts = add_page(&mut job, number, &items, Some(name), true, found);
         if page.is_none() {
             job.data.page_count = job.data.page_count.max(number);
         }
@@ -505,8 +518,8 @@ pub enum Target {
 
 #[derive(Serialize)]
 pub struct CommitResult {
-    deck_id: String,
-    notes: u32,
+    pub deck_id: String,
+    pub notes: u32,
 }
 
 /// Save the ticked drafts as notes, then delete the job.

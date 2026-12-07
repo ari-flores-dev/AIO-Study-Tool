@@ -11,9 +11,12 @@
 //!   Russian, with PaddleOCR models on the same engine.
 //! - [`photo`]: loading photos the right way up, without their location metadata.
 //! - [`html`]: Anki-style field HTML to card blocks.
+//! - [`figures`]: pictures on a page (diagrams, photos, tables) with their captions, so they
+//!   can go on cards and lessons.
 
 pub mod anki;
 pub mod delimited;
+pub mod figures;
 pub mod html;
 pub mod ocr;
 pub mod paddle;

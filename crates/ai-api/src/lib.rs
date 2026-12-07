@@ -239,6 +239,9 @@ pub struct CardsRequest {
     /// Free-text focus such as "exam on chapter 3".
     #[serde(default)]
     pub focus: Option<String>,
+    /// Pictures on these pages, by caption, so cards can use them.
+    #[serde(default)]
+    pub figures: Vec<FigureRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -248,6 +251,9 @@ pub struct GeneratedCard {
     pub back: String,
     /// A short quote from the source that backs the card, shown on the review screen.
     pub source_quote: String,
+    /// The id of a picture from the request to show on the front, if the card is about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -347,6 +353,157 @@ pub struct GradeResponse {
     pub usage: Usage,
 }
 
+/// Most material text sent with one tutor message or one lesson request. Big enough for
+/// several pages, small enough for a local model's context (about 3,000 to 4,000 tokens).
+pub const MAX_MATERIAL_CHARS: usize = 12_000;
+/// Most excerpts (pages or parts of pages) in one request.
+pub const MAX_EXCERPTS: usize = 24;
+/// Most pictures described in one request.
+pub const MAX_FIGURES: usize = 40;
+/// Most lessons asked for in one lesson plan.
+pub const MAX_LESSONS_PER_PLAN: u32 = 6;
+/// Most steps kept in one lesson.
+pub const MAX_STEPS_PER_LESSON: usize = 14;
+
+/// Part of the learner's own material (a page of a PDF, a photo), chosen on the device.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Excerpt {
+    /// Where it is, as the learner would say it: "Page 4", "Photo 2".
+    pub label: String,
+    pub text: String,
+}
+
+/// A picture from the material. Only its caption and where it is are sent, never the image:
+/// the model can point at it by `id`, and the app shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FigureRef {
+    /// Short id the model writes back, such as `f3`. Letters, digits, `-` and `_`.
+    pub id: String,
+    /// The caption or the learner's description; may be empty.
+    #[serde(default)]
+    pub caption: String,
+    /// Label of the page it is on, like the excerpts' labels.
+    #[serde(default)]
+    pub label: String,
+}
+
+/// True for ids the app makes for figures (`f1`, `fig-2`, ...).
+pub fn is_figure_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 24
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+/// `POST /v1/ai/study`: chat with a tutor about the learner's uploaded material. The app
+/// picks the pages that fit the question and sends them with the (short) conversation; the
+/// server keeps nothing. Replies can show a picture by writing `[[fig:ID]]` on its own line.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StudyChatRequest {
+    /// Name of the material, e.g. the PDF's file name.
+    pub title: String,
+    pub excerpts: Vec<Excerpt>,
+    #[serde(default)]
+    pub figures: Vec<FigureRef>,
+    pub messages: Vec<ChatMessage>,
+    #[serde(default)]
+    pub subject: Subject,
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+/// A tutor reply. `figures` lists the ids of pictures the reply shows, in order; the markers
+/// stay in `text` where the pictures go.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StudyChatResponse {
+    pub text: String,
+    #[serde(default)]
+    pub figures: Vec<String>,
+    pub usage: Usage,
+}
+
+/// `POST /v1/ai/lessons`: plan lessons from the learner's material: short teaching slides,
+/// flashcards and quiz questions, with pictures from the material where they help. One plan
+/// becomes one unit of a lesson path in the app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LessonPlanRequest {
+    pub title: String,
+    pub excerpts: Vec<Excerpt>,
+    #[serde(default)]
+    pub figures: Vec<FigureRef>,
+    #[serde(default)]
+    pub subject: Subject,
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Free-text goal such as "exam on chapter 3" or "I'm a beginner".
+    #[serde(default)]
+    pub focus: Option<String>,
+    /// How many lessons, at most [`MAX_LESSONS_PER_PLAN`].
+    pub lessons: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LessonPlan {
+    pub title: String,
+    pub summary: String,
+    pub lessons: Vec<PlannedLesson>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlannedLesson {
+    pub title: String,
+    /// What the learner can do after the lesson, one short line each.
+    pub objectives: Vec<String>,
+    pub steps: Vec<PlannedStep>,
+}
+
+/// One screen of a lesson. `figure` is the id of a picture from the request, if one helps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlannedStep {
+    /// A teaching slide: a title and a few short paragraphs or bullet lines.
+    Teach {
+        title: String,
+        body: String,
+        #[serde(default)]
+        figure: Option<String>,
+    },
+    /// A flashcard to learn now and keep in spaced repetition. With a figure, the picture
+    /// goes on the front (e.g. "Name the labelled structure").
+    Card {
+        front: String,
+        back: String,
+        #[serde(default)]
+        figure: Option<String>,
+    },
+    /// A multiple-choice question; `answer` is the index of the right option.
+    Quiz {
+        question: String,
+        options: Vec<String>,
+        answer: u32,
+        explanation: String,
+        #[serde(default)]
+        figure: Option<String>,
+    },
+}
+
+impl PlannedStep {
+    pub fn figure(&self) -> Option<&str> {
+        match self {
+            PlannedStep::Teach { figure, .. }
+            | PlannedStep::Card { figure, .. }
+            | PlannedStep::Quiz { figure, .. } => figure.as_deref(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LessonPlanResponse {
+    pub plan: LessonPlan,
+    pub usage: Usage,
+}
+
 /// Every error body. `code` is stable for the app to branch on; `message` is shown to people.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiError {
@@ -417,5 +574,13 @@ mod tests {
         assert_eq!(Tier::parse("pro"), Some(Tier::Pro));
         let r: CardsRequest = serde_json::from_str(r#"{"text":"t","max_cards":5}"#).unwrap();
         assert_eq!(r.subject, Subject::General);
+        assert!(r.figures.is_empty());
+        let step: PlannedStep = serde_json::from_str(
+            r#"{"kind":"quiz","question":"q","options":["a","b"],"answer":1,"explanation":"e"}"#,
+        )
+        .unwrap();
+        assert_eq!(step.figure(), None);
+        assert!(is_figure_id("f12") && is_figure_id("fig-3"));
+        assert!(!is_figure_id("") && !is_figure_id("f 1") && !is_figure_id("f]]"));
     }
 }
