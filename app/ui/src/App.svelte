@@ -3,12 +3,15 @@
   import DeckList from "./lib/DeckList.svelte";
   import DeckView from "./lib/DeckView.svelte";
   import Import from "./lib/Import.svelte";
+  import LessonPlayer from "./lib/LessonPlayer.svelte";
+  import Materials from "./lib/Materials.svelte";
+  import MaterialView from "./lib/MaterialView.svelte";
   import ModeSession from "./lib/ModeSession.svelte";
   import Review from "./lib/Review.svelte";
   import Settings from "./lib/Settings.svelte";
   import Stats from "./lib/Stats.svelte";
   import Study from "./lib/Study.svelte";
-  import type { Mode } from "./lib/api";
+  import type { Mode, Unit } from "./lib/api";
 
   type View =
     | { name: "decks" }
@@ -18,7 +21,10 @@
     | { name: "stats"; deckId: string | null; deckName: string | null; from: View }
     | { name: "mode"; deckId: string; deckName: string; mode: Mode; from: View }
     | { name: "import" }
-    | { name: "review"; jobId: string };
+    | { name: "review"; jobId: string }
+    | { name: "materials" }
+    | { name: "material"; id: string; tab: "tutor" | "lessons" | "pictures" }
+    | { name: "lesson"; unit: Unit; lessonId: string; materialId: string | null };
 
   let view: View = $state({ name: "decks" });
   let info: AppInfo | null = $state(null);
@@ -50,6 +56,10 @@
         return v.from;
       case "review":
         return { name: "import" };
+      case "material":
+        return { name: "materials" };
+      case "lesson":
+        return v.materialId ? { name: "material", id: v.materialId, tab: "lessons" } : { name: "materials" };
       default:
         return { name: "decks" };
     }
@@ -62,6 +72,7 @@
 
   const tabs = [
     { name: "decks", label: "Decks", go: (): View => ({ name: "decks" }) },
+    { name: "materials", label: "Tutor", go: (): View => ({ name: "materials" }) },
     { name: "import", label: "Import", go: (): View => ({ name: "import" }) },
     { name: "stats", label: "Stats", go: (): View => ({ name: "stats", deckId: null, deckName: null, from: view }) },
     { name: "settings", label: "Settings", go: (): View => ({ name: "settings" }) },
@@ -69,6 +80,7 @@
   function current(tab: string) {
     if (tab === "decks") return view.name === "decks" || view.name === "deck";
     if (tab === "import") return view.name === "import" || view.name === "review";
+    if (tab === "materials") return view.name === "materials" || view.name === "material" || view.name === "lesson";
     if (tab === "stats") return view.name === "stats" && view.deckId === null;
     return view.name === tab;
   }
@@ -81,7 +93,7 @@
 
 <svelte:window {onpopstate} />
 
-<header class="bar" class:focus={view.name === "study" || view.name === "mode"}>
+<header class="bar" class:focus={view.name === "study" || view.name === "mode" || view.name === "lesson"}>
   <button class="link brand" onclick={() => (view = { name: "decks" })}>AIO Study Tool</button>
   <span class="spacer"></span>
   <nav class="tabs" aria-label="Main">
@@ -133,7 +145,28 @@
       <Review
         jobId={view.jobId}
         ondone={(id) => (view = { name: "deck", id })}
+        onstudy={(id) => (view = { name: "material", id, tab: "tutor" })}
         onback={() => (view = { name: "import" })} />
+    {/key}
+  {:else if view.name === "materials"}
+    <Materials
+      onopen={(id) => (view = { name: "material", id, tab: "tutor" })}
+      onimport={() => (view = { name: "import" })} />
+  {:else if view.name === "material"}
+    {#key view.id}
+      <MaterialView
+        id={view.id}
+        tab={view.tab}
+        onback={() => (view = { name: "materials" })}
+        onlesson={(unit, lessonId) => (view = { name: "lesson", unit, lessonId, materialId: unit.material_id })} />
+    {/key}
+  {:else if view.name === "lesson"}
+    {@const here = view}
+    {#key here.lessonId}
+      <LessonPlayer
+        unit={here.unit}
+        lessonId={here.lessonId}
+        onexit={() => (view = here.materialId ? { name: "material", id: here.materialId, tab: "lessons" } : { name: "materials" })} />
     {/key}
   {:else if view.name === "settings" && info}
     <Settings {info} onback={() => (view = { name: "decks" })} onchange={loadInfo} />

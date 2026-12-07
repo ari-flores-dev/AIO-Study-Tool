@@ -10,6 +10,7 @@ mod imports;
 mod media_protocol;
 mod picked;
 mod sessions;
+mod tutor;
 
 use std::sync::{Arc, Mutex};
 
@@ -450,6 +451,24 @@ pub fn run() {
             ai::ai_tutor,
             ai::ai_distractors,
             ai::ai_grade,
+            tutor::material_from_job,
+            tutor::list_materials,
+            tutor::get_material,
+            tutor::update_material,
+            tutor::delete_material,
+            tutor::material_file,
+            tutor::add_figure,
+            tutor::cut_figure,
+            tutor::set_figure_caption,
+            tutor::delete_figure,
+            tutor::tutor_chat,
+            tutor::material_parts,
+            tutor::make_lessons,
+            tutor::list_units,
+            tutor::get_unit,
+            tutor::delete_unit,
+            tutor::complete_lesson,
+            tutor::save_lesson_cards,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

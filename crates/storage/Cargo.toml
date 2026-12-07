@@ -15,7 +15,10 @@ rusqlite = { workspace = true, features = ["backup"] }
 sha2.workspace = true
 study-modes.workspace = true
 study-import.workspace = true
+study-ai-api.workspace = true
+study-lessons.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+image.workspace = true

@@ -3,9 +3,11 @@
     api,
     errorText,
     jobImageUrl,
+    SUBJECTS,
     type Crop,
     type DeckSummary,
     type Draft,
+    type FigureRef,
     type ImportJob,
     type ImportPage,
     type NoteType,
@@ -20,7 +22,13 @@
 
   // The review screen for an import: every proposed card is a draft to fix, untick or
   // delete, next to the page it came from. Pictures can be cropped from the page onto a card.
-  let { jobId, ondone, onback }: { jobId: string; ondone: (deckId: string) => void; onback: () => void } = $props();
+  let {
+    jobId,
+    ondone,
+    onstudy,
+    onback,
+  }: { jobId: string; ondone: (deckId: string) => void; onstudy: (materialId: string) => void; onback: () => void } =
+    $props();
 
   let job = $state<ImportJob | null>(null);
   let drafts: Draft[] = $state([]);
@@ -137,12 +145,7 @@
   let aiBusy = $state(false);
   let aiStop = false;
   let aiNote = $state("");
-  const subjects: { value: Subject; label: string }[] = [
-    { value: "general", label: "General" },
-    { value: "language", label: "Language learning" },
-    { value: "science", label: "Premed science and math" },
-    { value: "medicine", label: "Medical school" },
-  ];
+  const subjects = SUBJECTS;
 
   async function aiPages(pages: ImportPage[]) {
     if (!job || aiBusy) return;
@@ -159,6 +162,9 @@
       for (const [i, p] of withText.entries()) {
         if (aiStop) break;
         aiNote = withText.length > 1 ? `Making cards from page ${p.number} (${i + 1} of ${withText.length})…` : "Making cards…";
+        // Pictures found on the page are described by caption, so a card can be about one.
+        const found = p.figures ?? [];
+        const figures: FigureRef[] = found.map((f, k) => ({ id: `f${k + 1}`, caption: f.caption, label: `Page ${p.number}` }));
         const r = await api.aiCards({
           text: p.text,
           subject: aiSubject,
@@ -167,7 +173,19 @@
           focus: aiFocus.trim() || null,
           page: p.number,
           source: `${job.kind}:${job.name}#page=${p.number}`,
+          figures,
         });
+        for (const [k, d] of r.drafts.entries()) {
+          const ref = r.figures[k];
+          const f = ref ? found[Number(ref.slice(1)) - 1] : undefined;
+          if (f) {
+            try {
+              d.front = [{ kind: "image", media: await pageMedia(p), alt: f.caption || undefined, crop: { ...f.crop } }, ...d.front];
+            } catch {
+              // The card still works as text.
+            }
+          }
+        }
         drafts.push(...r.drafts);
         made += r.drafts.length;
       }
@@ -299,6 +317,37 @@
     }
   }
 
+  // ---- keeping the import as study material for the AI tutor ----
+  let studying = $state(false);
+  let studyNote = $state("");
+  async function study() {
+    if (!job || studying) return;
+    studying = true;
+    error = "";
+    try {
+      studyNote = "Saving the pages…";
+      const r = await api.materialFromJob(jobId, aiSubject, language);
+      // Pictures found on PDF pages are drawn here and cut out.
+      for (const [i, f] of r.pending.entries()) {
+        studyNote = `Cutting out pictures (${i + 1} of ${r.pending.length})…`;
+        try {
+          const canvas = await renderPdfPage(f.page);
+          if (!canvas) break;
+          const bytes = await (await pdfLib()).cropCanvas(canvas, f.crop);
+          await api.addFigure(r.material.id, bytes, f.page, f.caption);
+        } catch {
+          // A picture that can't be cut can still be cut by hand later.
+        }
+      }
+      onstudy(r.material.id);
+    } catch (e) {
+      error = errorText(e);
+      studyNote = "";
+    } finally {
+      studying = false;
+    }
+  }
+
   // ---- saving to a deck ----
   async function commit() {
     error = "";
@@ -348,6 +397,19 @@
           <button onclick={() => addCard()}>Add card</button>
         </div>
         {#if job.data.pages.some((p) => p.text.trim())}
+          <div class="study card">
+            <div class="row">
+              <div class="grow">
+                <strong>Study with the AI tutor</strong>
+                <p class="muted small">
+                  Keep these pages, with the pictures found on them, to ask the tutor questions and get lessons with
+                  slides, flashcards and quizzes. Your cards here aren't affected.
+                </p>
+              </div>
+              <button class="primary" onclick={study} disabled={studying}>{studying ? "Saving…" : "Study with the AI tutor"}</button>
+            </div>
+            {#if studyNote}<p class="muted small" aria-live="polite">{studyNote}</p>{/if}
+          </div>
           <details class="ai-gen">
             <summary>Make cards with AI</summary>
             <div class="row">
@@ -468,6 +530,16 @@
                   style:height="{crop.h * 100}%"></div>
               {/if}
             </div>
+            {#if page?.figures?.length}
+              <div class="row found">
+                <span class="small">Pictures found:</span>
+                {#each page.figures as f, k (k)}
+                  <button class="link small" onclick={() => (crop = { ...f.crop })} title={f.caption}>
+                    {f.caption ? f.caption.slice(0, 40) : `Picture ${k + 1}`}
+                  </button>
+                {/each}
+              </div>
+            {/if}
             <div class="row actions">
               <span class="small">{crop ? "Selection:" : "Whole page:"}</span>
               <button onclick={() => addPicture("front")} disabled={adding || !selected}>Add to front</button>
@@ -541,6 +613,10 @@
 </section>
 
 <style>
+  .study { padding: 0.6rem 0.8rem; }
+  .study p { margin: 0.2rem 0 0; }
+  .study .grow { flex: 1; min-width: 12rem; }
+  .found { gap: 0.25rem; }
   .ai-gen { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
   .ai-gen label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; }
   .ai-gen .grow { flex: 1; min-width: 12rem; }

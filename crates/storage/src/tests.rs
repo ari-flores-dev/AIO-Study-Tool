@@ -806,3 +806,130 @@ fn anki_import_keeps_schedules_media_and_history() {
     assert_eq!(again.notes, 0);
     assert_eq!(again.duplicates, 2);
 }
+
+#[test]
+fn materials_keep_pages_pictures_and_lessons() {
+    use crate::jobs::ImportPage;
+    use study_ai_api::{LessonPlan, PlannedLesson, PlannedStep, Subject};
+    use study_core::{Crop, Language};
+    use study_import::figures::FoundFigure;
+
+    let (_d, col) = open();
+    let photo = study_import::photo::to_jpeg(&image::DynamicImage::new_rgb8(400, 300)).unwrap();
+    let crop = Crop {
+        x: 0.25,
+        y: 0.0,
+        w: 0.5,
+        h: 0.5,
+    };
+    let found = |caption: &str| FoundFigure {
+        crop,
+        caption: caption.into(),
+    };
+
+    // A photo import: the picture on it is cut out right away.
+    let mut job = col.create_import_job("photos", "Notes", T0).unwrap();
+    std::fs::write(col.job_dir(&job.id).unwrap().join("page-0001.jpg"), &photo).unwrap();
+    job.data.pages.push(ImportPage {
+        number: 1,
+        image: Some("page-0001.jpg".into()),
+        text: "Mitosis has four phases.".into(),
+        ocr: true,
+        figures: vec![found("Figure 1. Mitosis")],
+    });
+    col.save_import_job(&job, T0).unwrap();
+    let (m, pending) = col
+        .material_from_job(&job.id, Subject::Science, Some(Language::English), T0)
+        .unwrap();
+    assert!(pending.is_empty());
+    assert_eq!(m.data.pages[0].label, "Photo 1");
+    assert!(m.data.pages[0].image.is_some());
+    let figs = col.figures(&m.id).unwrap();
+    assert_eq!(figs.len(), 1);
+    assert_eq!((figs[0].ref_id().as_str(), figs[0].page), ("f1", Some(1)));
+    let cut = std::fs::read(col.media_store().path(&figs[0].media).unwrap()).unwrap();
+    let img = study_import::photo::load(&cut).unwrap();
+    assert_eq!((img.width(), img.height()), (200, 150));
+    // The material outlives the import.
+    col.delete_import_job(&job.id).unwrap();
+    let again = col.material(&m.id).unwrap();
+    assert_eq!(again.subject, Subject::Science);
+    assert_eq!(again.language, Some(Language::English));
+
+    // A PDF import: pictures on text pages wait for the app to draw them.
+    let mut job = col.create_import_job("pdf", "Bio.pdf", T0).unwrap();
+    std::fs::write(
+        col.job_dir(&job.id).unwrap().join("source.pdf"),
+        b"%PDF-1.7",
+    )
+    .unwrap();
+    job.data.source_file = Some("source.pdf".into());
+    job.data.pages.push(ImportPage {
+        number: 3,
+        image: None,
+        text: "The Krebs cycle.".into(),
+        ocr: false,
+        figures: vec![found("Figure 3. Krebs cycle")],
+    });
+    col.save_import_job(&job, T0).unwrap();
+    let (pdf, pending) = col
+        .material_from_job(&job.id, Subject::General, None, T0 + 1)
+        .unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].page, 3);
+    assert_eq!(pdf.data.source_file.as_deref(), Some("source.pdf"));
+    assert!(col.material_file(&pdf.id, "source.pdf").unwrap().is_file());
+    assert!(col.material_file(&pdf.id, "../x").is_none());
+    let f = col
+        .add_figure(&pdf.id, Some(3), &photo, " Figure 3. Krebs cycle ", T0 + 2)
+        .unwrap();
+    assert_eq!(f.caption, "Figure 3. Krebs cycle");
+    col.set_figure_caption(&f.id, "Krebs", T0 + 3).unwrap();
+    let f2 = col.add_figure(&pdf.id, None, &photo, "", T0 + 3).unwrap();
+    col.delete_figure(&f.id, T0 + 4).unwrap();
+    let f3 = col.add_figure(&pdf.id, None, &photo, "", T0 + 5).unwrap();
+    assert_eq!((f2.number, f3.number), (2, 3), "numbers aren't reused");
+    assert_eq!(col.figures(&pdf.id).unwrap().len(), 2);
+
+    let list = col.materials().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].name, "Bio.pdf");
+    assert_eq!(list[1].figures, 1);
+
+    // Lessons made from the material, with its picture.
+    let plan = LessonPlan {
+        title: "Cells".into(),
+        summary: String::new(),
+        lessons: vec![PlannedLesson {
+            title: "Mitosis".into(),
+            objectives: vec![],
+            steps: vec![PlannedStep::Card {
+                front: "Name the phase".into(),
+                back: "Metaphase".into(),
+                figure: Some("f1".into()),
+            }],
+        }],
+    };
+    let pics = crate::materials::pictures_by_ref(&figs);
+    let mut unit = study_lessons::Unit::from_plan(&plan, &pics, m.subject, m.language, T0);
+    unit.material_id = Some(m.id.clone());
+    col.save_unit(&unit).unwrap();
+    let lesson = unit.lessons[0].id.clone();
+    unit.complete(&lesson, Some(1.0), T0 + 9);
+    col.save_unit(&unit).unwrap();
+    assert_eq!(col.unit(&unit.id).unwrap().done(), 1);
+    assert_eq!(col.units(Some(&m.id)).unwrap().len(), 1);
+    assert_eq!(col.units(None).unwrap().len(), 1);
+    assert_eq!(col.materials().unwrap()[1].units, 1);
+    let (front, _) = &unit.cards(None)[0];
+    assert!(matches!(&front[0], Block::Image { media, .. } if *media == figs[0].media));
+
+    // Deleting the material takes its pictures and lessons, not the media saved on cards.
+    col.delete_material(&m.id, T0 + 10).unwrap();
+    assert!(col.material(&m.id).is_err());
+    assert!(col.units(None).unwrap().is_empty());
+    assert!(col.figures(&m.id).unwrap().is_empty());
+    assert!(col.media_store().path(&figs[0].media).is_some());
+    col.delete_material(&pdf.id, T0 + 10).unwrap();
+    assert!(!col.materials_dir().join(&pdf.id).exists());
+}

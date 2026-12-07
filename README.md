@@ -75,6 +75,29 @@ builds for iOS and Android.
   stores no study material, names, emails or IP addresses. See
   [backend/README.md](backend/README.md) for what it stores and how to deploy it.
 
+**AI tutor and lessons from your own material**
+
+- On the import review screen, "Study with the AI tutor" keeps a PDF or photos as study
+  material (in the local collection; the import itself is unaffected). The **Tutor** tab
+  lists them.
+- **Pictures**: diagrams, photos and tables are found on each page as it's imported (image
+  boxes from pdf.js for PDFs; for photos and scans, regions of ink that OCR didn't read as
+  text), with their captions ("Figure 2. ..."). They're cut out and kept with the material;
+  more can be cut by dragging over a page. Any picture can become a flashcard. On the review
+  screen, found pictures are one click to crop onto a card, and AI cards can put one on
+  their front.
+- **Tutor chat** teaches from the material: the device picks the pages that fit each
+  question (keyword search, CJK-aware), sends that text and the picture captions, and the
+  tutor answers with page references and shows pictures inline. It can make a study plan.
+- **Lessons**: the tutor plans a unit of short lessons from a part of the material:
+  teaching slides, flashcards and multiple-choice questions, with pictures where they help.
+  Lessons are played a screen at a time, scores are kept, and a lesson's cards (pictures
+  included) can be saved to a deck for spaced repetition. Units are the building block for
+  the lesson paths of milestone 6 (`crates/lessons`).
+- Only page text and captions leave the device, never files or images. Medicine keeps the
+  tutor strictly to the material, and the medical disclaimer shows with science and
+  medicine material.
+
 ![AI plans in Settings](docs/screenshots/ai-settings.png)
 
 ## Layout
@@ -171,5 +194,5 @@ The collection is in the app's data folder (shown in Settings):
 3. **Study modes** (done): Flashcards, Learn, Write, Match, Test.
 4. **Import** (done): PDF and photos with offline OCR, Anki, Quizlet and CSV.
 5. **AI** (done): hosted backend, sign-in, Basic/Plus/Pro with Stripe, trial, card generation, explanations, tutor.
-6. Lesson paths and starter courses.
+6. Lesson paths and starter courses (units of AI lessons from your material are in).
 7. Mobile release (the app already builds for iOS and Android; store release needs signing).

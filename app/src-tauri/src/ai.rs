@@ -12,8 +12,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use study_ai_api::{
     ApiError, CardKind, CardsRequest, CardsResponse, CheckoutRequest, DistractorsRequest,
-    DistractorsResponse, ExplainRequest, GradeRequest, GradeResponse, Interval, Me, SignInResult,
-    SignInStart, SignInVerify, Subject, TextResponse, Tier, TutorRequest, UrlResponse, Usage,
+    DistractorsResponse, ExplainRequest, FigureRef, GradeRequest, GradeResponse, Interval, Me,
+    SignInResult, SignInStart, SignInVerify, Subject, TextResponse, Tier, TutorRequest,
+    UrlResponse, Usage,
 };
 use study_import::Draft;
 use tauri::State;
@@ -114,7 +115,7 @@ impl AiState {
         self.send(reqwest::Method::GET, path, None::<&()>).await
     }
 
-    async fn post<T: DeserializeOwned>(
+    pub(crate) async fn post<T: DeserializeOwned>(
         &self,
         path: &str,
         body: &impl Serialize,
@@ -122,7 +123,7 @@ impl AiState {
         self.send(reqwest::Method::POST, path, Some(body)).await
     }
 
-    fn require_sign_in(&self) -> Result<(), String> {
+    pub(crate) fn require_sign_in(&self) -> Result<(), String> {
         if self.token().is_none() {
             return Err("Sign in under Settings → AI to use AI features.".into());
         }
@@ -372,6 +373,9 @@ pub fn cloze_to_basic(front: &str) -> (String, String) {
 #[derive(Serialize)]
 pub struct AiCards {
     drafts: Vec<Draft>,
+    /// For each draft, the id of the picture from `figures` it is about, if any; the app
+    /// puts that part of the page on the card's front.
+    figures: Vec<Option<String>>,
     usage: Usage,
 }
 
@@ -387,6 +391,7 @@ pub async fn ai_cards(
     focus: Option<String>,
     page: Option<u32>,
     source: Option<String>,
+    figures: Option<Vec<FigureRef>>,
     state: State<'_, AppState>,
 ) -> CmdResult<AiCards> {
     state.ai.require_sign_in()?;
@@ -401,9 +406,11 @@ pub async fn ai_cards(
                 language,
                 max_cards,
                 focus,
+                figures: figures.unwrap_or_default(),
             },
         )
         .await?;
+    let figures = r.cards.iter().map(|c| c.figure.clone()).collect();
     let drafts = r
         .cards
         .into_iter()
@@ -429,6 +436,7 @@ pub async fn ai_cards(
         .collect();
     Ok(AiCards {
         drafts,
+        figures,
         usage: r.usage,
     })
 }

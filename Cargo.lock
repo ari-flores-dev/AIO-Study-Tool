@@ -65,6 +65,7 @@ dependencies = [
  "study-ai-api",
  "study-core",
  "study-import",
+ "study-lessons",
  "study-modes",
  "study-storage",
  "tauri",
@@ -5000,6 +5001,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "study-lessons"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "study-ai-api",
+ "study-core",
+]
+
+[[package]]
 name = "study-modes"
 version = "0.1.0"
 dependencies = [
@@ -5024,12 +5035,15 @@ dependencies = [
 name = "study-storage"
 version = "0.1.0"
 dependencies = [
+ "image",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "study-ai-api",
  "study-core",
  "study-import",
+ "study-lessons",
  "study-modes",
  "study-srs",
  "tempfile",

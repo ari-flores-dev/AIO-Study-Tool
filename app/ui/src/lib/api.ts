@@ -189,7 +189,15 @@ export type Draft = {
   page: number | null;
   include: boolean;
 };
-export type ImportPage = { number: number; image: string | null; text: string; ocr: boolean };
+/** A picture found on an imported page, as part of the page and the text near it. */
+export type FoundFigure = { crop: Crop; caption: string };
+export type ImportPage = {
+  number: number;
+  image: string | null;
+  text: string;
+  ocr: boolean;
+  figures?: FoundFigure[];
+};
 export type ImportJob = {
   id: string;
   kind: string;
@@ -235,6 +243,73 @@ export type AiStatus = { server: string; consented: boolean; signed_in: boolean;
 export type ChatMessage = { role: "user" | "assistant"; text: string };
 export type AiText = { text: string; usage: Limits };
 export type CardHelp = { front: string; back: string; subject: Subject; language: string | null };
+/** A picture described to the AI: a short id it can point at, its caption and page. */
+export type FigureRef = { id: string; caption: string; label: string };
+
+// ---- AI tutor and lessons from the learner's own material ----
+export type MaterialPage = { number: number; label: string; text: string; image: string | null };
+export type Material = {
+  id: string;
+  name: string;
+  kind: string;
+  subject: Subject;
+  language: Language | null;
+  data: { pages: MaterialPage[]; source_file: string | null };
+  created_at: number;
+  updated_at: number;
+};
+export type MaterialSummary = {
+  id: string;
+  name: string;
+  kind: string;
+  subject: Subject;
+  pages: number;
+  figures: number;
+  units: number;
+  updated_at: number;
+};
+/** A picture cut from a material page. The tutor calls it `f<number>`. */
+export type Figure = {
+  id: string;
+  material_id: string;
+  number: number;
+  page: number | null;
+  media: string;
+  caption: string;
+  created_at: number;
+};
+export type PendingFigure = { page: number; crop: Crop; caption: string };
+export type Step =
+  | { kind: "teach"; title: string; body: Side }
+  | { kind: "card"; front: Side; back: Side }
+  | { kind: "quiz"; prompt: Side; options: string[]; answer: number; explanation: string };
+export type Lesson = {
+  id: string;
+  title: string;
+  objectives: string[];
+  steps: Step[];
+  completed_at: number | null;
+  best_score: number | null;
+};
+export type Unit = {
+  id: string;
+  title: string;
+  summary: string;
+  material_id: string | null;
+  pages: string[];
+  subject: Subject;
+  language: Language | null;
+  lessons: Lesson[];
+  created_at: number;
+  updated_at: number;
+};
+export type TutorReply = { text: string; figures: string[]; usage: Limits };
+export const SUBJECTS: { value: Subject; label: string }[] = [
+  { value: "general", label: "General" },
+  { value: "language", label: "Language learning" },
+  { value: "science", label: "Premed science and math" },
+  { value: "medicine", label: "Medical school" },
+];
 
 /** Plans as shown in the app, from the pricing decision of Dec 3, 2026. */
 export const PLANS: { tier: Tier; name: string; month: number; year: number; limits: Limits; blurb: string }[] = [
@@ -318,8 +393,22 @@ export const api = {
   saveJobSource: (jobId: string, bytes: Uint8Array, pageCount: number) =>
     invoke<void>("save_job_source", bytes, { headers: { "x-job-id": jobId, "x-page-count": String(pageCount) } }),
   jobFile: async (jobId: string, name: string) => new Uint8Array(await invoke<ArrayBuffer>("job_file", { jobId, name })),
-  addPdfPage: (jobId: string, number: number, items: TextItem[]) =>
-    invoke<number>("add_pdf_page", { jobId, number, items }),
+  /** `images` are the boxes of pictures on the page, in the units of `items`. */
+  addPdfPage: (
+    jobId: string,
+    number: number,
+    items: TextItem[],
+    images: TextItem[] = [],
+    size: { width: number; height: number } | null = null,
+  ) =>
+    invoke<number>("add_pdf_page", {
+      jobId,
+      number,
+      items,
+      images,
+      width: size?.width ?? null,
+      height: size?.height ?? null,
+    }),
   /** A photo (no page number) or a scanned PDF page, as raw image bytes. */
   /** `language` picks the text recognition model; null means Latin script. */
   addImagePage: (jobId: string, bytes: Uint8Array, page?: number, language: Language | null = null) => {
@@ -362,10 +451,61 @@ export const api = {
     focus: string | null;
     page: number | null;
     source: string | null;
-  }) => invoke<{ drafts: Draft[]; usage: Limits }>("ai_cards", args),
+    figures?: FigureRef[];
+  }) => invoke<{ drafts: Draft[]; figures: (string | null)[]; usage: Limits }>("ai_cards", args),
   aiExplain: (card: CardHelp, answer: string | null) => invoke<AiText>("ai_explain", { req: { ...card, answer } }),
   aiTutor: (card: CardHelp, messages: ChatMessage[]) => invoke<AiText>("ai_tutor", { req: { ...card, messages } }),
+
+  materialFromJob: (jobId: string, subject: Subject, language: Language | null) =>
+    invoke<{ material: Material; pending: PendingFigure[] }>("material_from_job", { jobId, subject, language }),
+  listMaterials: () => invoke<MaterialSummary[]>("list_materials"),
+  getMaterial: (id: string) => invoke<{ material: Material; figures: Figure[] }>("get_material", { id }),
+  updateMaterial: (id: string, name: string, subject: Subject, language: Language | null) =>
+    invoke<Material>("update_material", { id, name, subject, language }),
+  deleteMaterial: (id: string) => invoke<void>("delete_material", { id }),
+  materialFile: async (id: string, name: string) => new Uint8Array(await invoke<ArrayBuffer>("material_file", { id, name })),
+  /** Add a picture as image bytes (e.g. cut from a drawn PDF page). */
+  addFigure: (materialId: string, bytes: Uint8Array, page: number | null, caption: string) => {
+    const headers: Record<string, string> = { "x-material-id": materialId, "x-caption": encodeURIComponent(caption) };
+    if (page !== null) headers["x-page"] = String(page);
+    return invoke<Figure>("add_figure", bytes, { headers });
+  },
+  /** Cut a picture from a page that has an image (photos and scanned pages). */
+  cutFigure: (materialId: string, page: number, crop: Crop, caption: string) =>
+    invoke<Figure>("cut_figure", { materialId, page, crop, caption }),
+  setFigureCaption: (id: string, caption: string) => invoke<void>("set_figure_caption", { id, caption }),
+  deleteFigure: (id: string) => invoke<void>("delete_figure", { id }),
+  tutorChat: (materialId: string, messages: ChatMessage[], pinned: number[]) =>
+    invoke<TutorReply>("tutor_chat", { materialId, messages, pinned }),
+  materialParts: (id: string) => invoke<number[][]>("material_parts", { id }),
+  makeLessons: (materialId: string, pages: number[], lessons: number, focus: string | null) =>
+    invoke<Unit>("make_lessons", { materialId, pages, lessons, focus }),
+  listUnits: (materialId: string | null) => invoke<Unit[]>("list_units", { materialId }),
+  getUnit: (id: string) => invoke<Unit>("get_unit", { id }),
+  deleteUnit: (id: string) => invoke<void>("delete_unit", { id }),
+  completeLesson: (unitId: string, lessonId: string, score: number | null) =>
+    invoke<Unit>("complete_lesson", { unitId, lessonId, score }),
+  saveLessonCards: (unitId: string, lessonId: string | null, target: ImportTarget, noteTypeId: string) =>
+    invoke<{ deck_id: string; notes: number }>("save_lesson_cards", { unitId, lessonId, target, noteTypeId }),
 };
+
+/** Split a tutor reply into text and the pictures it shows (`[[fig:f3]]` lines). Bold and
+ * heading marks that models add out of habit are dropped, since replies show as plain text. */
+export function replyParts(text: string): ({ kind: "text"; text: string } | { kind: "figure"; ref: string })[] {
+  text = text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "");
+  const out: ({ kind: "text"; text: string } | { kind: "figure"; ref: string })[] = [];
+  const re = /\[\[fig:([A-Za-z0-9_-]{1,24})\]\]/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const before = text.slice(last, m.index).trim();
+    if (before) out.push({ kind: "text", text: before });
+    out.push({ kind: "figure", ref: m[1]! });
+    last = (m.index ?? 0) + m[0].length;
+  }
+  const rest = text.slice(last).trim();
+  if (rest) out.push({ kind: "text", text: rest });
+  return out;
+}
 
 export const jobImageUrl = (jobId: string, name: string) => convertFileSrc(`job/${jobId}/${name}`, "media");
 

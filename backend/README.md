@@ -41,6 +41,8 @@ people; `GET /v1/admin/stats` shows aggregate numbers only.
 | `POST /v1/webhooks/stripe` | Subscription updates from Stripe (signature checked) |
 | `POST /v1/ai/cards` | Cards from one chunk of text the device extracted |
 | `POST /v1/ai/explain`, `/tutor`, `/distractors`, `/grade` | Explanations, tutor chat, wrong options, grading typed answers |
+| `POST /v1/ai/study` | Tutor chat about the learner's material (pages the app picked, plus picture captions); counts as an AI message |
+| `POST /v1/ai/lessons` | A unit of lessons (slides, cards, quizzes) planned from the learner's material; counts as an AI lesson |
 | `POST /v1/billing/apple`, `/google` | Not yet (answers 501): in-app purchase comes with the mobile release |
 
 Each AI request checks the plan, a per-account rate limit (20 a minute) and the monthly
@@ -51,7 +53,7 @@ fails. Tutor messages, and the tutor's replies, pass OpenAI's moderation check.
 
 This runs everything on one computer: a local model in Ollama, the backend, and the app.
 Nothing is paid for and nothing leaves the computer. Card generation, explanations, the
-tutor, wrong options and grading all work; sign-in codes print in the backend's terminal
+tutor, tutoring from your own PDFs and photos, lesson plans, wrong options and grading all work; sign-in codes print in the backend's terminal
 instead of being emailed, and everyone signed in gets Pro limits without a plan.
 
 **What you need:** a laptop with 16 GB of memory (8 GB works with the smaller model below),
@@ -105,6 +107,12 @@ personal use).
 take a few seconds. Small models also make more mistakes than OpenAI's, so expect to fix
 more cards on the review screen. Thinking models (such as `qwen3`) can be faster with
 `OLLAMA_THINK=false`.
+
+**Lessons from your material.** A lesson plan sends up to about 12,000 characters of your
+pages and writes a long answer, which can be too much for the default 8,192-token context.
+If lessons come back with an error, ask for fewer lessons at a time, or give the model more
+room with `OLLAMA_NUM_CTX=16384` (uses more memory). Planning 3 lessons can take a few
+minutes without a graphics card.
 
 **Limits of local mode.** Ollama has no moderation check, so the tutor's safety filter is off.
 That is why the server only accepts `AI_PROVIDER=ollama` and `DEV_FREE_AI` together with

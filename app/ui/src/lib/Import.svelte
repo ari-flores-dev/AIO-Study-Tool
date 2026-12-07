@@ -175,7 +175,7 @@
     cancelled = false;
     panel = { kind: "reading", name, done: 0, total: 0, drafts: 0, note: "Opening…" };
     try {
-      const { canvasJpeg, openPdf, pageItems, renderPage } = await import("./pdf");
+      const { canvasJpeg, openPdf, pageImageBoxes, pageItems, pageSize, renderPage } = await import("./pdf");
       const bytes = await api.readFileBytes(path);
       const pdf = await openPdf(bytes);
       const job = await api.createImportJob("pdf", name);
@@ -195,7 +195,10 @@
           const r = await api.addImagePage(job.id, await canvasJpeg(canvas), n, ocrLanguage || null);
           added = r.drafts;
         } else {
-          added = await api.addPdfPage(job.id, n, items);
+          // Pictures on the page, offered for cards and lessons. A page whose pictures
+          // can't be listed still imports its text.
+          const images = await pageImageBoxes(page).catch(() => []);
+          added = await api.addPdfPage(job.id, n, items, images, pageSize(page));
         }
         page.cleanup();
         panel.done = n;
