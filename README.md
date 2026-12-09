@@ -92,13 +92,35 @@ builds for iOS and Android.
 - **Lessons**: the tutor plans a unit of short lessons from a part of the material:
   teaching slides, flashcards and multiple-choice questions, with pictures where they help.
   Lessons are played a screen at a time, scores are kept, and a lesson's cards (pictures
-  included) can be saved to a deck for spaced repetition. Units are the building block for
-  the lesson paths of milestone 6 (`crates/lessons`).
+  included) can be saved to a deck for spaced repetition. Units can also sit on a course's
+  lesson path (see Learn below).
 - Only page text and captions leave the device, never files or images. Medicine keeps the
   tutor strictly to the material, and the medical disclaimer shows with science and
   medicine material.
 
 ![AI plans in Settings](docs/screenshots/ai-settings.png)
+
+## Learn: lesson paths and starter courses
+
+- **Courses** are Duolingo-style paths of units. Lessons open in order: the next one opens
+  once the one before is passed (70% of questions right). Finishing a lesson earns XP (10,
+  15 for a perfect run) and its flashcards go to the course's deck for spaced repetition.
+- **Streaks** count any study day, lessons or reviews (Stats shows the same number). A
+  missed day can be repaired once a week.
+- **Free starter courses**, bundled and offline: a first unit for each of the 12 launch
+  languages (greetings, polite phrases, numbers, the script) and a starter unit for each of
+  12 premed subjects. They're versioned data files in `crates/lessons/starter/`; raising a
+  course's `version` updates it for learners and keeps their progress. Quiz questions are
+  made from each lesson's cards. The content is a first draft for native-speaker and
+  science review before release.
+- **Your own courses**: add units from a deck (lessons of 8 cards, then a question on each),
+  from Tutor material, or planned by the AI from a topic ("ordering food", "cardiac
+  physiology"; uses one AI lesson).
+- Premed and medicine courses need the medical disclaimer acknowledged once, and show the
+  short disclaimer on the course page.
+
+![The Learn tab](docs/screenshots/learn.png)
+![A course path](docs/screenshots/course-path.png)
 
 ## Layout
 
@@ -112,6 +134,7 @@ crates/
   import/               Anki/CSV/Quizlet parsing, card proposals from page text, photos, OCR
                         (ocrs for Latin script, PaddleOCR models for the others)
   ai-api/               the JSON the app and the AI backend exchange, plans and limits
+  lessons/              lessons, courses (lesson paths, unlocks, XP) and the starter courses
 backend/                the AI backend you host: Axum + Postgres, Stripe, OpenAI (container)
 app/
   package.json          frontend tooling (Vite, Svelte 5, TypeScript)
@@ -120,8 +143,7 @@ app/
 .github/workflows/      CI: lint and tests, then unsigned builds for all three desktops
 ```
 
-No core crate depends on Tauri, so study logic is plain Rust with tests. A crate for lessons
-arrives with its milestone.
+No core crate depends on Tauri, so study logic is plain Rust with tests.
 
 ## Develop
 
