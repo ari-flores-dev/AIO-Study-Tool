@@ -5,6 +5,7 @@
 //! waits on disk.
 
 mod ai;
+mod courses;
 mod crash;
 mod imports;
 mod media_protocol;
@@ -467,8 +468,21 @@ pub fn run() {
             tutor::list_units,
             tutor::get_unit,
             tutor::delete_unit,
-            tutor::complete_lesson,
             tutor::save_lesson_cards,
+            courses::list_courses,
+            courses::start_starter,
+            courses::create_course,
+            courses::get_course,
+            courses::rename_course,
+            courses::delete_course,
+            courses::course_add_unit,
+            courses::course_remove_unit,
+            courses::course_move_unit,
+            courses::course_unit_from_deck,
+            courses::course_unit_from_topic,
+            courses::accept_medical_disclaimer,
+            courses::repair_streak,
+            courses::complete_lesson,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

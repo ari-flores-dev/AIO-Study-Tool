@@ -9,6 +9,9 @@ use study_srs::{MIN_REVIEWS_TO_TUNE, PastReview};
 
 use crate::{Collection, DayWindow, FSRS_PARAMS_SETTING, Result};
 
+/// How far back streaks are counted.
+pub(crate) const YEAR_DAYS: i64 = 366;
+
 /// Days of history and forecast shown.
 pub const STATS_DAYS: usize = 30;
 /// A card is "mature" once FSRS expects to remember it for three weeks.
@@ -166,18 +169,27 @@ impl Collection {
         })
     }
 
-    /// Consecutive study days (any deck) up to today.
-    fn streak(&self, w: DayWindow) -> Result<u32> {
+    /// Days with spaced repetition reviews, finished lessons or a streak repair, over the
+    /// last [`YEAR_DAYS`] days, numbered so that today is `YEAR_DAYS - 1`.
+    pub(crate) fn study_days(&self, w: DayWindow) -> Result<std::collections::HashSet<i64>> {
         let mut stmt = self.conn.prepare(
-            "SELECT DISTINCT (at - ?1) / ?2 FROM review_log
-             WHERE mode = 'srs' AND at >= ?1 AND at < ?3",
+            "SELECT DISTINCT (at - ?1) / ?2 FROM (
+                SELECT at FROM review_log WHERE mode = 'srs'
+                UNION ALL SELECT at FROM xp_log)
+             WHERE at >= ?1 AND at < ?3",
         )?;
-        let year = 366;
-        let start = w.day_start - (year - 1) * DAY;
-        let days: std::collections::HashSet<i64> = stmt
+        let start = w.day_start - (YEAR_DAYS - 1) * DAY;
+        let days = stmt
             .query_map(params![start, DAY, w.day_end], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let today = year - 1;
+        Ok(days)
+    }
+
+    /// Consecutive study days (reviews or lessons) up to today, or up to yesterday while
+    /// today has nothing yet.
+    pub(crate) fn streak(&self, w: DayWindow) -> Result<u32> {
+        let days = self.study_days(w)?;
+        let today = YEAR_DAYS - 1;
         let mut d = if days.contains(&today) {
             today
         } else {

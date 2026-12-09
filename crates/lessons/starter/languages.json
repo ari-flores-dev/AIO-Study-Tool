@@ -1,0 +1,1194 @@
+[
+ {
+  "key": "en",
+  "version": 1,
+  "title": "English: first steps",
+  "description": "Your first English words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "en",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "Say hello",
+        "body": "- \"Hello\" works anywhere, with anyone.\n- \"Hi\" is more casual.\n- Add \"please\" to a request to sound polite."
+       }
+      ],
+      "cards": [
+       [
+        "Hello",
+        "A greeting for any time of day"
+       ],
+       [
+        "Good morning",
+        "A greeting before noon"
+       ],
+       [
+        "Thank you",
+        "What you say when someone helps you"
+       ],
+       [
+        "Please",
+        "A polite word when you ask for something"
+       ],
+       [
+        "Goodbye",
+        "What you say when you leave"
+       ],
+       [
+        "How are you?",
+        "A friendly question after hello"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "one",
+        "1"
+       ],
+       [
+        "two",
+        "2"
+       ],
+       [
+        "three",
+        "3"
+       ],
+       [
+        "four",
+        "4"
+       ],
+       [
+        "five",
+        "5"
+       ],
+       [
+        "ten",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "es",
+  "version": 1,
+  "title": "Spanish: first steps",
+  "description": "Your first Spanish words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "es",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "Say hello",
+        "body": "- \"Hola\": the h is silent.\n- Questions start with ¿ and end with ?.\n- \"¿Cómo estás?\" is for friends; \"¿Cómo está usted?\" is formal."
+       }
+      ],
+      "cards": [
+       [
+        "Hola",
+        "Hello"
+       ],
+       [
+        "Buenos días",
+        "Good morning"
+       ],
+       [
+        "Gracias",
+        "Thank you"
+       ],
+       [
+        "Por favor",
+        "Please"
+       ],
+       [
+        "Adiós",
+        "Goodbye"
+       ],
+       [
+        "¿Cómo estás?",
+        "How are you? (informal)"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "uno",
+        "1"
+       ],
+       [
+        "dos",
+        "2"
+       ],
+       [
+        "tres",
+        "3"
+       ],
+       [
+        "cuatro",
+        "4"
+       ],
+       [
+        "cinco",
+        "5"
+       ],
+       [
+        "diez",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "fr",
+  "version": 1,
+  "title": "French: first steps",
+  "description": "Your first French words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "fr",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "Say hello",
+        "body": "- \"Bonjour\" is the everyday hello until evening; then \"Bonsoir\".\n- \"S'il vous plaît\" is polite; with friends, \"s'il te plaît\".\n- French puts a space before ? and !."
+       }
+      ],
+      "cards": [
+       [
+        "Bonjour",
+        "Hello / Good day"
+       ],
+       [
+        "Bonsoir",
+        "Good evening"
+       ],
+       [
+        "Merci",
+        "Thank you"
+       ],
+       [
+        "S'il vous plaît",
+        "Please (formal)"
+       ],
+       [
+        "Au revoir",
+        "Goodbye"
+       ],
+       [
+        "Comment ça va ?",
+        "How are you?"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "un",
+        "1"
+       ],
+       [
+        "deux",
+        "2"
+       ],
+       [
+        "trois",
+        "3"
+       ],
+       [
+        "quatre",
+        "4"
+       ],
+       [
+        "cinq",
+        "5"
+       ],
+       [
+        "dix",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "de",
+  "version": 1,
+  "title": "German: first steps",
+  "description": "Your first German words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "de",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "Say hello",
+        "body": "- German nouns start with a capital letter.\n- \"Bitte\" also means \"you're welcome\".\n- \"Auf Wiedersehen\" is the formal goodbye."
+       }
+      ],
+      "cards": [
+       [
+        "Hallo",
+        "Hello"
+       ],
+       [
+        "Guten Morgen",
+        "Good morning"
+       ],
+       [
+        "Danke",
+        "Thank you"
+       ],
+       [
+        "Bitte",
+        "Please"
+       ],
+       [
+        "Tschüss",
+        "Bye (informal)"
+       ],
+       [
+        "Wie geht's?",
+        "How are you? (informal)"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "eins",
+        "1"
+       ],
+       [
+        "zwei",
+        "2"
+       ],
+       [
+        "drei",
+        "3"
+       ],
+       [
+        "vier",
+        "4"
+       ],
+       [
+        "fünf",
+        "5"
+       ],
+       [
+        "zehn",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "it",
+  "version": 1,
+  "title": "Italian: first steps",
+  "description": "Your first Italian words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "it",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "Say hello",
+        "body": "- \"Ciao\" means both hi and bye, with friends.\n- Use \"Buongiorno\" with people you don't know.\n- \"Ci\" in \"ciao\" sounds like \"ch\" in \"chair\"."
+       }
+      ],
+      "cards": [
+       [
+        "Ciao",
+        "Hi / Bye (informal)"
+       ],
+       [
+        "Buongiorno",
+        "Good morning / Good day"
+       ],
+       [
+        "Grazie",
+        "Thank you"
+       ],
+       [
+        "Per favore",
+        "Please"
+       ],
+       [
+        "Arrivederci",
+        "Goodbye"
+       ],
+       [
+        "Come stai?",
+        "How are you? (informal)"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "uno",
+        "1"
+       ],
+       [
+        "due",
+        "2"
+       ],
+       [
+        "tre",
+        "3"
+       ],
+       [
+        "quattro",
+        "4"
+       ],
+       [
+        "cinque",
+        "5"
+       ],
+       [
+        "dieci",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "ru",
+  "version": 1,
+  "title": "Russian: first steps",
+  "description": "Your first Russian words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "ru",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Russian script",
+        "body": "- Russian uses the Cyrillic alphabet: 33 letters.\n- Some look Latin but sound different: Р = r, Н = n, С = s, В = v.\n- Romanization in brackets helps you read at first."
+       },
+       {
+        "title": "Say hello",
+        "body": "- \"Привет\" is for friends; \"Здравствуйте\" for everyone else.\n- \"Пожалуйста\" means both please and you're welcome."
+       }
+      ],
+      "cards": [
+       [
+        "Привет (privet)",
+        "Hi (informal)"
+       ],
+       [
+        "Здравствуйте (zdravstvuyte)",
+        "Hello (formal)"
+       ],
+       [
+        "Спасибо (spasibo)",
+        "Thank you"
+       ],
+       [
+        "Пожалуйста (pozhaluysta)",
+        "Please / You're welcome"
+       ],
+       [
+        "До свидания (do svidaniya)",
+        "Goodbye"
+       ],
+       [
+        "Как дела? (kak dela?)",
+        "How are you?"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "один (odin)",
+        "1"
+       ],
+       [
+        "два (dva)",
+        "2"
+       ],
+       [
+        "три (tri)",
+        "3"
+       ],
+       [
+        "четыре (chetyre)",
+        "4"
+       ],
+       [
+        "пять (pyat')",
+        "5"
+       ],
+       [
+        "десять (desyat')",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "ar",
+  "version": 1,
+  "title": "Arabic: first steps",
+  "description": "Your first Arabic words: greetings, polite phrases and numbers. Arabic is written right to left.",
+  "subject": "language",
+  "language": "ar",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Arabic script",
+        "body": "- Arabic is written right to left, with 28 letters.\n- Most letters join to the next one, so a letter's shape changes with its place in the word.\n- Short vowels are usually not written."
+       },
+       {
+        "title": "Say hello",
+        "body": "- \"السلام عليكم\" is answered with \"وعليكم السلام\" (wa ʿalaykum as-salām).\n- Some phrases change when you speak to a woman: \"من فضلك\" becomes \"من فضلكِ\" (min faḍliki)."
+       }
+      ],
+      "cards": [
+       [
+        "مرحبا (marḥaban)",
+        "Hello"
+       ],
+       [
+        "السلام عليكم (as-salāmu ʿalaykum)",
+        "Peace be upon you (a common greeting)"
+       ],
+       [
+        "شكرا (shukran)",
+        "Thank you"
+       ],
+       [
+        "من فضلك (min faḍlak)",
+        "Please (to a man)"
+       ],
+       [
+        "مع السلامة (maʿa as-salāma)",
+        "Goodbye"
+       ],
+       [
+        "كيف حالك؟ (kayfa ḥāluk?)",
+        "How are you? (to a man)"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "واحد (wāḥid)",
+        "1"
+       ],
+       [
+        "اثنان (ithnān)",
+        "2"
+       ],
+       [
+        "ثلاثة (thalātha)",
+        "3"
+       ],
+       [
+        "أربعة (arbaʿa)",
+        "4"
+       ],
+       [
+        "خمسة (khamsa)",
+        "5"
+       ],
+       [
+        "عشرة (ʿashara)",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "hi",
+  "version": 1,
+  "title": "Hindi: first steps",
+  "description": "Your first Hindi words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "hi",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Hindi script",
+        "body": "- Hindi is written in Devanagari, left to right.\n- Letters hang from a line along the top of the word.\n- Vowel signs attach to consonants: क (ka) + ि = कि (ki)."
+       },
+       {
+        "title": "Say hello",
+        "body": "- \"नमस्ते\" works for hello and goodbye, often with palms pressed together.\n- To a woman, \"आप कैसी हैं?\" (āp kaisī haĩ?)."
+       }
+      ],
+      "cards": [
+       [
+        "नमस्ते (namaste)",
+        "Hello / Goodbye"
+       ],
+       [
+        "धन्यवाद (dhanyavād)",
+        "Thank you"
+       ],
+       [
+        "कृपया (kṛpayā)",
+        "Please"
+       ],
+       [
+        "फिर मिलेंगे (phir milenge)",
+        "See you again"
+       ],
+       [
+        "आप कैसे हैं? (āp kaise haĩ?)",
+        "How are you? (polite, to a man)"
+       ],
+       [
+        "हाँ (hā̃)",
+        "Yes"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "एक (ek)",
+        "1"
+       ],
+       [
+        "दो (do)",
+        "2"
+       ],
+       [
+        "तीन (tīn)",
+        "3"
+       ],
+       [
+        "चार (chār)",
+        "4"
+       ],
+       [
+        "पाँच (pā̃ch)",
+        "5"
+       ],
+       [
+        "दस (das)",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "ja",
+  "version": 1,
+  "title": "Japanese: first steps",
+  "description": "Your first Japanese words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "ja",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Japanese script",
+        "body": "- Japanese mixes three scripts: hiragana (あいう), katakana (アイウ) for foreign words, and kanji (日本) from Chinese.\n- Start with hiragana: 46 basic sounds."
+       },
+       {
+        "title": "Say hello",
+        "body": "- In こんにちは the last は is read \"wa\".\n- Add ございます to be polite: おはようございます, ありがとうございます."
+       }
+      ],
+      "cards": [
+       [
+        "こんにちは (konnichiwa)",
+        "Hello"
+       ],
+       [
+        "おはよう (ohayō)",
+        "Good morning (casual)"
+       ],
+       [
+        "ありがとう (arigatō)",
+        "Thank you"
+       ],
+       [
+        "すみません (sumimasen)",
+        "Excuse me / Sorry"
+       ],
+       [
+        "さようなら (sayōnara)",
+        "Goodbye"
+       ],
+       [
+        "はい (hai)",
+        "Yes"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "一 いち (ichi)",
+        "1"
+       ],
+       [
+        "二 に (ni)",
+        "2"
+       ],
+       [
+        "三 さん (san)",
+        "3"
+       ],
+       [
+        "四 よん (yon)",
+        "4"
+       ],
+       [
+        "五 ご (go)",
+        "5"
+       ],
+       [
+        "十 じゅう (jū)",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "zh",
+  "version": 1,
+  "title": "Mandarin: first steps",
+  "description": "Your first Mandarin words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "zh",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Mandarin script",
+        "body": "- Mandarin is written in characters (here, simplified ones).\n- Pinyin spells the sound in Latin letters.\n- Four tones change meaning: mā, má, mǎ, mà."
+       },
+       {
+        "title": "Say hello",
+        "body": "- \"你好\": two third tones in a row, so the first is said as a rising tone (ní hǎo).\n- \"您好\" (nín hǎo) is the polite hello."
+       }
+      ],
+      "cards": [
+       [
+        "你好 (nǐ hǎo)",
+        "Hello"
+       ],
+       [
+        "早上好 (zǎoshang hǎo)",
+        "Good morning"
+       ],
+       [
+        "谢谢 (xièxie)",
+        "Thank you"
+       ],
+       [
+        "请 (qǐng)",
+        "Please"
+       ],
+       [
+        "再见 (zàijiàn)",
+        "Goodbye"
+       ],
+       [
+        "对不起 (duìbuqǐ)",
+        "Sorry"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "一 (yī)",
+        "1"
+       ],
+       [
+        "二 (èr)",
+        "2"
+       ],
+       [
+        "三 (sān)",
+        "3"
+       ],
+       [
+        "四 (sì)",
+        "4"
+       ],
+       [
+        "五 (wǔ)",
+        "5"
+       ],
+       [
+        "十 (shí)",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "yue",
+  "version": 1,
+  "title": "Cantonese: first steps",
+  "description": "Your first Cantonese words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "yue",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Cantonese script",
+        "body": "- Cantonese is written in traditional Chinese characters.\n- Jyutping spells the sound; the number after each syllable is its tone (1 to 6)."
+       },
+       {
+        "title": "Say hello",
+        "body": "- \"唔該\" thanks someone for doing something for you; \"多謝\" thanks them for a gift.\n- \"早晨\" is the usual good morning."
+       }
+      ],
+      "cards": [
+       [
+        "你好 (nei5 hou2)",
+        "Hello"
+       ],
+       [
+        "早晨 (zou2 san4)",
+        "Good morning"
+       ],
+       [
+        "唔該 (m4 goi1)",
+        "Thank you (for a service) / Please / Excuse me"
+       ],
+       [
+        "多謝 (do1 ze6)",
+        "Thank you (for a gift)"
+       ],
+       [
+        "再見 (zoi3 gin3)",
+        "Goodbye"
+       ],
+       [
+        "對唔住 (deoi3 m4 zyu6)",
+        "Sorry"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "一 (jat1)",
+        "1"
+       ],
+       [
+        "二 (ji6)",
+        "2"
+       ],
+       [
+        "三 (saam1)",
+        "3"
+       ],
+       [
+        "四 (sei3)",
+        "4"
+       ],
+       [
+        "五 (ng5)",
+        "5"
+       ],
+       [
+        "十 (sap6)",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "ko",
+  "version": 1,
+  "title": "Korean: first steps",
+  "description": "Your first Korean words: greetings, polite phrases and numbers.",
+  "subject": "language",
+  "language": "ko",
+  "units": [
+   {
+    "id": "u1",
+    "title": "First steps",
+    "summary": "Greetings, polite phrases and the numbers 1 to 5 and 10.",
+    "lessons": [
+     {
+      "id": "greetings",
+      "title": "Hello and thank you",
+      "objectives": [
+       "Greet someone",
+       "Say please, thank you and goodbye"
+      ],
+      "teach": [
+       {
+        "title": "The Korean script",
+        "body": "- Korean is written in Hangul: 14 basic consonants and 10 basic vowels.\n- Letters stack into syllable blocks: ㅎ + ㅏ + ㄴ = 한 (han)."
+       },
+       {
+        "title": "Say hello",
+        "body": "- \"안녕하세요\" is the polite hello for almost anyone.\n- These numbers (일, 이, 삼) are Sino-Korean, used for dates, money and phone numbers."
+       }
+      ],
+      "cards": [
+       [
+        "안녕하세요 (annyeonghaseyo)",
+        "Hello"
+       ],
+       [
+        "감사합니다 (gamsahamnida)",
+        "Thank you"
+       ],
+       [
+        "네 (ne)",
+        "Yes"
+       ],
+       [
+        "아니요 (aniyo)",
+        "No"
+       ],
+       [
+        "안녕히 가세요 (annyeonghi gaseyo)",
+        "Goodbye (to someone leaving)"
+       ],
+       [
+        "죄송합니다 (joesonghamnida)",
+        "I'm sorry (formal)"
+       ]
+      ]
+     },
+     {
+      "id": "numbers",
+      "title": "Numbers",
+      "objectives": [
+       "Count from 1 to 5",
+       "Say 10"
+      ],
+      "teach": [
+       {
+        "title": "Numbers",
+        "body": "Learn 1 to 5 first, then 10. You'll build bigger numbers from these later."
+       }
+      ],
+      "cards": [
+       [
+        "일 (il)",
+        "1"
+       ],
+       [
+        "이 (i)",
+        "2"
+       ],
+       [
+        "삼 (sam)",
+        "3"
+       ],
+       [
+        "사 (sa)",
+        "4"
+       ],
+       [
+        "오 (o)",
+        "5"
+       ],
+       [
+        "십 (sip)",
+        "10"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

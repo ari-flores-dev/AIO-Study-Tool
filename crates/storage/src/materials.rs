@@ -509,7 +509,7 @@ impl Collection {
             "INSERT INTO lesson_units (id, material_id, title, data, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(id) DO UPDATE SET title = excluded.title, data = excluded.data,
-                updated_at = excluded.updated_at",
+                updated_at = excluded.updated_at, deleted_at = NULL",
             params![
                 unit.id,
                 unit.material_id,

@@ -933,3 +933,81 @@ fn materials_keep_pages_pictures_and_lessons() {
     col.delete_material(&pdf.id, T0 + 10).unwrap();
     assert!(!col.materials_dir().join(&pdf.id).exists());
 }
+
+#[test]
+fn starter_courses_install_update_and_keep_progress() {
+    let (_d, col) = open();
+    let s = study_lessons::starter::find("es").unwrap();
+    let c = col.install_starter(s, T0).unwrap();
+    assert_eq!(
+        col.install_starter(s, T0 + 1).unwrap().id,
+        c.id,
+        "installed once"
+    );
+    let units = col.course_units(&c).unwrap();
+    assert_eq!(units.len(), 1);
+    let (u, l) = study_lessons::path::next_lesson(&units).unwrap();
+    let mut unit = u.clone();
+    let lesson = l.id.clone();
+    unit.complete(&lesson, Some(1.0), T0 + 2);
+    col.save_unit(&unit).unwrap();
+
+    // A newer bundled version rebuilds the units; progress and the learner's own units stay.
+    let mut c = col.course(&c.id).unwrap();
+    c.starter.as_mut().unwrap().version = 0;
+    c.add_unit("mine", T0);
+    col.save_course(&c).unwrap();
+    assert_eq!(col.update_starters(T0 + 3).unwrap(), 1);
+    assert_eq!(col.update_starters(T0 + 4).unwrap(), 0);
+    let c = col.course(&c.id).unwrap();
+    assert_eq!(c.starter.as_ref().unwrap().version, s.version);
+    assert_eq!(c.units.last().unwrap(), "mine");
+    let units = col.course_units(&c).unwrap();
+    assert_eq!(units.len(), 1, "missing units are skipped");
+    assert!(units[0].lessons[0].passed());
+
+    // Deleting the course takes its starter units; installing again starts fresh.
+    col.delete_course(&c.id, T0 + 5).unwrap();
+    assert!(col.courses().unwrap().is_empty());
+    assert!(col.unit(&units[0].id).is_err());
+    let again = col.install_starter(s, T0 + 6).unwrap();
+    assert_ne!(again.id, c.id);
+    assert!(!col.course_units(&again).unwrap()[0].lessons[0].passed());
+}
+
+#[test]
+fn xp_and_lessons_keep_the_streak_with_one_repair_a_week() {
+    let (_d, col) = open();
+    let w = window(T0 + 10 * DAY);
+    let p = col.progress(w).unwrap();
+    assert_eq!(
+        (p.xp_today, p.xp_total, p.streak, p.can_repair),
+        (0, 0, 0, false)
+    );
+
+    // Studied two and three days ago, missed yesterday.
+    col.log_xp(10, "lesson", w.day_start - 3 * DAY + HOUR)
+        .unwrap();
+    col.log_xp(15, "lesson", w.day_start - 2 * DAY + HOUR)
+        .unwrap();
+    let p = col.progress(w).unwrap();
+    assert_eq!((p.xp_total, p.streak, p.can_repair), (25, 0, true));
+    assert!(col.repair_streak(w).unwrap());
+    let p = col.progress(w).unwrap();
+    assert_eq!((p.streak, p.can_repair), (3, false));
+
+    col.log_xp(10, "lesson", w.now).unwrap();
+    let p = col.progress(w).unwrap();
+    assert_eq!((p.xp_today, p.streak), (10, 4));
+    assert_eq!(
+        col.stats(None, w).unwrap().streak,
+        4,
+        "Stats counts lessons too"
+    );
+
+    // Another gap within the week can't be repaired.
+    let later = window(T0 + 13 * DAY);
+    col.log_xp(10, "lesson", later.day_start - 2 * DAY + HOUR)
+        .unwrap();
+    assert!(!col.repair_streak(later).unwrap());
+}
