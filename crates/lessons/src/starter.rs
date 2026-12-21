@@ -1,5 +1,5 @@
 //! Starter courses bundled with the app, so anyone can study at once, free and offline:
-//! a first unit for each launch language and a starter unit for each premed subject.
+//! each launch language from A1 to C1 (CEFR) and each premed subject (the MCAT outline for MCAT subjects).
 //!
 //! They're versioned data files (`starter/*.json`). Each lesson lists teaching slides and
 //! flashcards; the quiz questions are made from the cards ([`lesson_from_cards`]). Unit

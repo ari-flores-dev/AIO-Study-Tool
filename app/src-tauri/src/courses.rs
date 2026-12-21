@@ -307,6 +307,28 @@ pub async fn course_unit_from_topic(
     .await
 }
 
+/// Placement test result: the learner knows these units, so their lessons count as
+/// passed and the path opens at the first unit after them. No XP and no flashcards for
+/// skipped lessons; they can still be played or reviewed any time.
+#[tauri::command]
+pub async fn place_in_course(
+    course_id: String,
+    unit_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> CmdResult<CourseView> {
+    with_col(&state, move |c| {
+        let now = now_ms();
+        let course = c.course(&course_id)?;
+        for id in course.units.iter().filter(|u| unit_ids.contains(u)) {
+            let mut unit = c.unit(id)?;
+            unit.place(now);
+            c.save_unit(&unit)?;
+        }
+        view(c, course)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn accept_medical_disclaimer(state: State<'_, AppState>) -> CmdResult<()> {
     with_col(&state, |c| c.set_setting(MEDICAL_OK_SETTING, "yes")).await

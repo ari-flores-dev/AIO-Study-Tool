@@ -535,6 +535,8 @@ export const api = {
   courseAddUnit: (courseId: string, unitId: string) => invoke<CourseView>("course_add_unit", { courseId, unitId }),
   courseRemoveUnit: (courseId: string, unitId: string) =>
     invoke<CourseView>("course_remove_unit", { courseId, unitId }),
+  placeInCourse: (courseId: string, unitIds: string[]) =>
+    invoke<CourseView>("place_in_course", { courseId, unitIds }),
   courseMoveUnit: (courseId: string, unitId: string, up: boolean) =>
     invoke<CourseView>("course_move_unit", { courseId, unitId, up }),
   courseUnitFromDeck: (courseId: string, deckId: string) =>

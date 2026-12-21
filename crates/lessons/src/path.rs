@@ -161,6 +161,21 @@ pub fn next_lesson(units: &[Unit]) -> Option<(&Unit, &Lesson)> {
         .find(|(_, l)| !l.passed())
 }
 
+impl Unit {
+    /// Placement: mark every lesson not yet passed as passed, because the learner showed
+    /// on a placement test that they already know this unit. Scores they earned stay;
+    /// a failing one is cleared so the lesson counts as passed.
+    pub fn place(&mut self, now: Millis) {
+        for l in self.lessons.iter_mut().filter(|l| !l.passed()) {
+            l.completed_at = Some(now);
+            if l.best_score.is_some_and(|s| s < PASS_SCORE) {
+                l.best_score = None;
+            }
+        }
+        self.updated_at = now;
+    }
+}
+
 /// XP for finishing a lesson with this quiz score (`None` without questions).
 pub fn lesson_xp(score: Option<f32>) -> u32 {
     LESSON_XP
@@ -321,6 +336,18 @@ mod tests {
         (1..=10)
             .map(|i| card(&format!("q{i}"), &format!("a{i}")))
             .collect()
+    }
+
+    #[test]
+    fn placement_passes_every_lesson_and_keeps_good_scores() {
+        let mut unit = Unit::from_cards("Verbs", &deck(), Subject::Language, None, 0);
+        unit.complete(&unit.lessons[0].id.clone(), Some(0.9), 1);
+        unit.complete(&unit.lessons[1].id.clone(), Some(0.2), 1);
+        unit.place(2);
+        assert!(unit.lessons.iter().all(|l| l.passed()));
+        assert_eq!(unit.lessons[0].best_score, Some(0.9));
+        assert_eq!(unit.lessons[0].completed_at, Some(1));
+        assert_eq!(unit.lessons[1].best_score, None);
     }
 
     #[test]

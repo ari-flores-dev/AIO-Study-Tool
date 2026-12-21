@@ -17,6 +17,7 @@
   import { sidePreview } from "./format";
   import SideView from "./SideView.svelte";
   import { deckLanguages } from "./deckLanguages";
+  import ScriptTools from "./ScriptTools.svelte";
 
   let { deckId, deckName, mode, onexit }: { deckId: string; deckName: string; mode: Mode; onexit: () => void } =
     $props();
@@ -82,6 +83,7 @@
   // Test
   let testAnswers: (TestAnswer | null)[] = $state([]);
   let testTyped: string[] = $state([]);
+  let testInputs: HTMLInputElement[] = $state([]);
 
   async function start(e?: Event) {
     e?.preventDefault();
@@ -433,6 +435,9 @@
       <button type="submit" class="primary" disabled={!!feedback || busy}>Check</button>
       <button type="button" onclick={() => { typed = ""; submitTyped(); }} disabled={!!feedback || busy}>Don't know</button>
     </form>
+    {#key prompt}
+      <ScriptTools {language} {input} bind:value={typed} disabled={!!feedback} />
+    {/key}
   {:else if prompt?.kind === "match"}
     {#if options.timed}
       <p class="timer" aria-hidden="true">{(elapsed + penalty).toFixed(1)} s</p>
@@ -506,7 +511,8 @@
             </div>
           {:else}
             <label class="sr-only" for="tq{i}">Answer to question {i + 1}</label>
-            <input id="tq{i}" type="text" dir="auto" lang={language ?? undefined} bind:value={testTyped[i]} disabled={!!feedback} autocomplete="off" spellcheck="false" />
+            <input id="tq{i}" bind:this={testInputs[i]} type="text" dir="auto" lang={language ?? undefined} bind:value={testTyped[i]} disabled={!!feedback} autocomplete="off" spellcheck="false" />
+            <ScriptTools {language} input={testInputs[i]} bind:value={testTyped[i]!} disabled={!!feedback} draw={false} />
             {#if res && res.verdict !== "correct"}<p class="expected">✓ {sideText(res.expected)}</p>{/if}
           {/if}
         </fieldset>
