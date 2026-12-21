@@ -945,7 +945,7 @@ fn starter_courses_install_update_and_keep_progress() {
         "installed once"
     );
     let units = col.course_units(&c).unwrap();
-    assert_eq!(units.len(), 1);
+    assert_eq!(units.len(), s.units.len());
     let (u, l) = study_lessons::path::next_lesson(&units).unwrap();
     let mut unit = u.clone();
     let lesson = l.id.clone();
@@ -963,7 +963,7 @@ fn starter_courses_install_update_and_keep_progress() {
     assert_eq!(c.starter.as_ref().unwrap().version, s.version);
     assert_eq!(c.units.last().unwrap(), "mine");
     let units = col.course_units(&c).unwrap();
-    assert_eq!(units.len(), 1, "missing units are skipped");
+    assert_eq!(units.len(), s.units.len(), "missing units are skipped");
     assert!(units[0].lessons[0].passed());
 
     // Deleting the course takes its starter units; installing again starts fresh.
