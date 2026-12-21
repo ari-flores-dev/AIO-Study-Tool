@@ -9,6 +9,7 @@
     type DeckSummary,
     type Unit,
   } from "./api";
+  import CourseQuiz from "./CourseQuiz.svelte";
 
   // One course as a path: units in order, each a row of lessons that open one after the
   // other. Units can be added from a deck, from Tutor material, or planned by the AI.
@@ -30,6 +31,7 @@
   let renaming = $state(false);
   let newTitle = $state("");
   let confirmDelete = $state(false);
+  let quiz: { mode: "place" | "review"; unitId: string | null } | null = $state(null);
 
   async function run(f: () => Promise<CourseView | void>) {
     busy = true;
@@ -48,6 +50,8 @@
   let medical = $derived(view ? isMedical(view.course.subject) : false);
   let gated = $derived(medical && view !== null && !view.medical_ok);
   let starterUnit = (u: Unit) => u.id.startsWith("starter-");
+  let anyDone = $derived(view ? view.states.some((st) => st.includes("done")) : false);
+  let allDone = $derived(view ? view.states.every((st) => st.every((s) => s === "done")) : true);
 
   async function open(kind: "deck" | "tutor" | "ai") {
     adding = kind;
@@ -134,7 +138,26 @@
           </button>
         </div>
       </div>
+    {:else if quiz}
+      <CourseQuiz
+        mode={quiz.mode}
+        unitId={quiz.unitId}
+        units={v.units}
+        states={v.states}
+        onplace={(ids) => run(async () => { const r = await api.placeInCourse(id, ids); quiz = null; return r; })}
+        onexit={() => (quiz = null)} />
     {:else}
+      {#if v.units.length > 0}
+        <div class="row">
+          {#if !allDone}
+            <button onclick={() => (quiz = { mode: "place", unitId: null })}>Placement test</button>
+          {/if}
+          {#if anyDone}
+            <button onclick={() => (quiz = { mode: "review", unitId: null })}>Review all</button>
+          {/if}
+          <span class="muted small">{allDone ? "Review past lessons as often as you like." : "Already know some of this? Take the placement test to skip ahead."}</span>
+        </div>
+      {/if}
       {#if v.units.length === 0}
         <p class="card">This course has no units yet. Add one below.</p>
       {/if}
@@ -144,6 +167,9 @@
             <div class="row">
               <h2>{u.title}</h2>
               <span class="spacer"></span>
+              {#if v.states[ui]?.includes("done")}
+                <button class="link" onclick={() => (quiz = { mode: "review", unitId: u.id })}>Review</button>
+              {/if}
               {#if !starterUnit(u)}
                 <button class="link" aria-label="Move {u.title} up" disabled={busy || ui === 0} onclick={() => run(() => api.courseMoveUnit(id, u.id, true))}>↑</button>
                 <button class="link" aria-label="Move {u.title} down" disabled={busy || ui === v.units.length - 1} onclick={() => run(() => api.courseMoveUnit(id, u.id, false))}>↓</button>

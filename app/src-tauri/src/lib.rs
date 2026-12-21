@@ -480,6 +480,7 @@ pub fn run() {
             courses::course_move_unit,
             courses::course_unit_from_deck,
             courses::course_unit_from_topic,
+            courses::place_in_course,
             courses::accept_medical_disclaimer,
             courses::repair_streak,
             courses::complete_lesson,
