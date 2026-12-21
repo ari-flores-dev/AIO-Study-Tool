@@ -236,7 +236,7 @@ pub async fn tutor_chat(
     state.ai.post("/v1/ai/study", &req).await
 }
 
-fn lang_code(l: Option<Language>) -> Option<String> {
+pub(crate) fn lang_code(l: Option<Language>) -> Option<String> {
     l.and_then(|l| serde_json::to_value(l).ok())
         .and_then(|v| v.as_str().map(str::to_string))
 }
@@ -289,6 +289,7 @@ pub async fn make_lessons(
         language: lang_code(material.language),
         focus: focus.filter(|f| !f.trim().is_empty()),
         lessons,
+        topic: None,
     };
     let res: LessonPlanResponse = state.ai.post("/v1/ai/lessons", &req).await?;
     let mut unit = Unit::from_plan(
@@ -323,34 +324,15 @@ pub async fn delete_unit(id: String, state: State<'_, AppState>) -> CmdResult<()
     with_col(&state, move |c| c.delete_unit(&id, now_ms())).await
 }
 
-/// Record a finished lesson and its quiz score (0 to 1, or none without questions).
-#[tauri::command]
-pub async fn complete_lesson(
-    unit_id: String,
-    lesson_id: String,
-    score: Option<f32>,
-    state: State<'_, AppState>,
-) -> CmdResult<Unit> {
-    with_col(&state, move |c| {
-        let mut unit = c.unit(&unit_id)?;
-        if !unit.complete(&lesson_id, score, now_ms()) {
-            return Err(study_storage::StorageError::NotFound("lesson"));
-        }
-        c.save_unit(&unit)?;
-        Ok(unit)
-    })
-    .await
-}
-
 /// The flashcards of a lesson as drafts, tagged so they can be found later.
-pub fn lesson_drafts(unit: &Unit, lesson: Option<&str>) -> Vec<Draft> {
+pub fn lesson_drafts(unit: &Unit, lesson: Option<&str>, tag: &str) -> Vec<Draft> {
     unit.cards(lesson)
         .into_iter()
         .map(|(front, back): (Side, Side)| {
             let mut d = Draft::text("", "");
             d.front = front;
             d.back = back;
-            d.tags = vec!["ai-lesson".to_string()];
+            d.tags = vec![tag.to_string()];
             d.source = Some(format!("lesson:{}", unit.title));
             d
         })
@@ -369,7 +351,7 @@ pub async fn save_lesson_cards(
 ) -> CmdResult<CommitResult> {
     with_col(&state, move |c| {
         let unit = c.unit(&unit_id)?;
-        let drafts = lesson_drafts(&unit, lesson_id.as_deref());
+        let drafts = lesson_drafts(&unit, lesson_id.as_deref(), "ai-lesson");
         let deck_id = match target {
             Target::Existing(id) => id,
             Target::New(name) => c.create_deck(&name, now_ms())?.id,

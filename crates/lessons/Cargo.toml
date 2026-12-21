@@ -9,6 +9,5 @@ license.workspace = true
 study-core.workspace = true
 study-ai-api.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
+

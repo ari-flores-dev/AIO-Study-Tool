@@ -14,6 +14,7 @@
 
 mod anki;
 mod backup;
+pub mod courses;
 pub mod jobs;
 mod legacy;
 pub mod materials;
@@ -83,6 +84,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_study_modes_and_import.sql"),
     include_str!("migrations/0003_materials_and_lessons.sql"),
+    include_str!("migrations/0004_courses.sql"),
 ];
 
 /// Settings key holding FSRS parameters tuned to this user, as a JSON list of numbers.

@@ -300,10 +300,50 @@ export type Unit = {
   subject: Subject;
   language: Language | null;
   lessons: Lesson[];
+  deck_id?: string | null;
   created_at: number;
   updated_at: number;
 };
 export type TutorReply = { text: string; figures: string[]; usage: Limits };
+export type Course = {
+  id: string;
+  title: string;
+  description: string;
+  origin: "starter" | "user";
+  subject: Subject;
+  language: Language | null;
+  starter: { key: string; version: number } | null;
+  units: string[];
+  deck_id: string | null;
+  created_at: number;
+  updated_at: number;
+};
+export type LessonState = "done" | "next" | "locked";
+export type CourseView = { course: Course; units: Unit[]; states: LessonState[][]; medical_ok: boolean };
+export type CourseProgress = { xp_today: number; xp_total: number; streak: number; can_repair: boolean };
+export type CourseSummary = {
+  course: Course;
+  lessons: number;
+  done: number;
+  next: { unit_id: string; lesson_id: string; title: string } | null;
+};
+export type StarterSummary = {
+  key: string;
+  title: string;
+  description: string;
+  subject: Subject;
+  language: Language | null;
+  lessons: number;
+};
+export type CoursesHome = {
+  courses: CourseSummary[];
+  starters: StarterSummary[];
+  progress: CourseProgress;
+  medical_ok: boolean;
+};
+export type LessonDone = { unit: Unit; xp: number; progress: CourseProgress; cards_added: number };
+/** Premed and medicine courses show the medical disclaimer. */
+export const isMedical = (subject: Subject) => subject === "science" || subject === "medicine";
 export const SUBJECTS: { value: Subject; label: string }[] = [
   { value: "general", label: "General" },
   { value: "language", label: "Language learning" },
@@ -483,8 +523,26 @@ export const api = {
   listUnits: (materialId: string | null) => invoke<Unit[]>("list_units", { materialId }),
   getUnit: (id: string) => invoke<Unit>("get_unit", { id }),
   deleteUnit: (id: string) => invoke<void>("delete_unit", { id }),
-  completeLesson: (unitId: string, lessonId: string, score: number | null) =>
-    invoke<Unit>("complete_lesson", { unitId, lessonId, score }),
+  completeLesson: (unitId: string, lessonId: string, score: number | null, courseId: string | null) =>
+    invoke<LessonDone>("complete_lesson", { unitId, lessonId, score, courseId }),
+  listCourses: () => invoke<CoursesHome>("list_courses"),
+  startStarter: (key: string) => invoke<Course>("start_starter", { key }),
+  createCourse: (title: string, subject: Subject, language: Language | null) =>
+    invoke<Course>("create_course", { title, subject, language }),
+  getCourse: (id: string) => invoke<CourseView>("get_course", { id }),
+  renameCourse: (id: string, title: string) => invoke<CourseView>("rename_course", { id, title }),
+  deleteCourse: (id: string) => invoke<void>("delete_course", { id }),
+  courseAddUnit: (courseId: string, unitId: string) => invoke<CourseView>("course_add_unit", { courseId, unitId }),
+  courseRemoveUnit: (courseId: string, unitId: string) =>
+    invoke<CourseView>("course_remove_unit", { courseId, unitId }),
+  courseMoveUnit: (courseId: string, unitId: string, up: boolean) =>
+    invoke<CourseView>("course_move_unit", { courseId, unitId, up }),
+  courseUnitFromDeck: (courseId: string, deckId: string) =>
+    invoke<CourseView>("course_unit_from_deck", { courseId, deckId }),
+  courseUnitFromTopic: (courseId: string, topic: string, lessons: number) =>
+    invoke<CourseView>("course_unit_from_topic", { courseId, topic, lessons }),
+  acceptMedicalDisclaimer: () => invoke<void>("accept_medical_disclaimer"),
+  repairStreak: () => invoke<CourseProgress>("repair_streak"),
   saveLessonCards: (unitId: string, lessonId: string | null, target: ImportTarget, noteTypeId: string) =>
     invoke<{ deck_id: string; notes: number }>("save_lesson_cards", { unitId, lessonId, target, noteTypeId }),
 };

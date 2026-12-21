@@ -1,5 +1,7 @@
 <script lang="ts">
   import { api, errorText, type AppInfo } from "./lib/api";
+  import Courses from "./lib/Courses.svelte";
+  import CourseView from "./lib/CourseView.svelte";
   import DeckList from "./lib/DeckList.svelte";
   import DeckView from "./lib/DeckView.svelte";
   import Import from "./lib/Import.svelte";
@@ -24,7 +26,9 @@
     | { name: "review"; jobId: string }
     | { name: "materials" }
     | { name: "material"; id: string; tab: "tutor" | "lessons" | "pictures" }
-    | { name: "lesson"; unit: Unit; lessonId: string; materialId: string | null };
+    | { name: "courses" }
+    | { name: "course"; id: string }
+    | { name: "lesson"; unit: Unit; lessonId: string; materialId: string | null; courseId?: string };
 
   let view: View = $state({ name: "decks" });
   let info: AppInfo | null = $state(null);
@@ -58,7 +62,10 @@
         return { name: "import" };
       case "material":
         return { name: "materials" };
+      case "course":
+        return { name: "courses" };
       case "lesson":
+        if (v.courseId) return { name: "course", id: v.courseId };
         return v.materialId ? { name: "material", id: v.materialId, tab: "lessons" } : { name: "materials" };
       default:
         return { name: "decks" };
@@ -72,6 +79,7 @@
 
   const tabs = [
     { name: "decks", label: "Decks", go: (): View => ({ name: "decks" }) },
+    { name: "courses", label: "Learn", go: (): View => ({ name: "courses" }) },
     { name: "materials", label: "Tutor", go: (): View => ({ name: "materials" }) },
     { name: "import", label: "Import", go: (): View => ({ name: "import" }) },
     { name: "stats", label: "Stats", go: (): View => ({ name: "stats", deckId: null, deckName: null, from: view }) },
@@ -80,9 +88,19 @@
   function current(tab: string) {
     if (tab === "decks") return view.name === "decks" || view.name === "deck";
     if (tab === "import") return view.name === "import" || view.name === "review";
-    if (tab === "materials") return view.name === "materials" || view.name === "material" || view.name === "lesson";
+    if (tab === "courses") return view.name === "courses" || view.name === "course" || (view.name === "lesson" && !!view.courseId);
+    if (tab === "materials") return view.name === "materials" || view.name === "material" || (view.name === "lesson" && !view.courseId);
     if (tab === "stats") return view.name === "stats" && view.deckId === null;
     return view.name === tab;
+  }
+
+  async function openCourseLesson(courseId: string, unitId: string, lessonId: string) {
+    try {
+      const unit = await api.getUnit(unitId);
+      view = { name: "lesson", unit, lessonId, materialId: null, courseId };
+    } catch (e) {
+      error = errorText(e);
+    }
   }
 
   async function answerCrashQuestion(enabled: boolean) {
@@ -148,6 +166,18 @@
         onstudy={(id) => (view = { name: "material", id, tab: "tutor" })}
         onback={() => (view = { name: "import" })} />
     {/key}
+  {:else if view.name === "courses"}
+    <Courses
+      onopen={(id) => (view = { name: "course", id })}
+      oncontinue={openCourseLesson} />
+  {:else if view.name === "course"}
+    {@const id = view.id}
+    {#key id}
+      <CourseView
+        {id}
+        onback={() => (view = { name: "courses" })}
+        onlesson={(unit, lessonId) => (view = { name: "lesson", unit, lessonId, materialId: null, courseId: id })} />
+    {/key}
   {:else if view.name === "materials"}
     <Materials
       onopen={(id) => (view = { name: "material", id, tab: "tutor" })}
@@ -166,7 +196,8 @@
       <LessonPlayer
         unit={here.unit}
         lessonId={here.lessonId}
-        onexit={() => (view = here.materialId ? { name: "material", id: here.materialId, tab: "lessons" } : { name: "materials" })} />
+        courseId={here.courseId ?? null}
+        onexit={() => (view = parentOf(here))} />
     {/key}
   {:else if view.name === "settings" && info}
     <Settings {info} onback={() => (view = { name: "decks" })} onchange={loadInfo} />

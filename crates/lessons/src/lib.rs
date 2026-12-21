@@ -2,13 +2,16 @@
 //! few minutes of **steps**: teaching slides, flashcards to keep, and quiz questions.
 //!
 //! Units come from the learner's own material (a PDF or photos), planned by the AI tutor
-//! ([`Unit::from_plan`]), and steps can show pictures cut from that material. Milestone 6
-//! lines units up into lesson paths, adds starter courses, and tracks mastery from the
-//! review history; this crate is the shape they build on.
+//! ([`Unit::from_plan`]), and steps can show pictures cut from that material. Units line
+//! up into courses ([`path`]), which also come bundled ([`starter`]).
 //!
 //! - [`context`]: which pages of the material go to the AI with a question.
+//! - [`path`]: courses, unlocking lessons in order, and XP.
+//! - [`starter`]: the starter courses bundled with the app.
 
 pub mod context;
+pub mod path;
+pub mod starter;
 
 use std::collections::HashMap;
 
@@ -52,6 +55,10 @@ pub struct Unit {
     #[serde(default)]
     pub language: Option<Language>,
     pub lessons: Vec<Lesson>,
+    /// The deck its flashcards came from, when made from a deck (so finishing a lesson
+    /// doesn't add them again).
+    #[serde(default)]
+    pub deck_id: Option<String>,
     pub created_at: Millis,
     pub updated_at: Millis,
 }
@@ -162,6 +169,7 @@ impl Unit {
                     best_score: None,
                 })
                 .collect(),
+            deck_id: None,
             created_at: now,
             updated_at: now,
         }

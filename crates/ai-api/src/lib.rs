@@ -441,6 +441,10 @@ pub struct LessonPlanRequest {
     pub focus: Option<String>,
     /// How many lessons, at most [`MAX_LESSONS_PER_PLAN`].
     pub lessons: u32,
+    /// Plan from general knowledge of a topic the learner names ("Spanish A1 travel",
+    /// "cardiac physiology") instead of material; `excerpts` and `figures` are then empty.
+    #[serde(default)]
+    pub topic: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

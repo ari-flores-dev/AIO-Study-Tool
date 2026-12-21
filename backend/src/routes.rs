@@ -1202,7 +1202,21 @@ fn clean_plan(out: PlanOut, max_lessons: usize, figures: &[FigureRef]) -> Option
 
 async fn ai_lessons(State(st): St, a: Authed, body: Bytes) -> ApiResult<LessonPlanResponse> {
     let req: LessonPlanRequest = parse(&body)?;
-    check_material(&req.title, &req.excerpts, &req.figures)?;
+    let topic = req
+        .topic
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty() && req.excerpts.is_empty());
+    match topic {
+        Some(t) => {
+            check_len("The title", &req.title, 200)?;
+            check_len("The topic", t, 200)?;
+            if !req.figures.is_empty() {
+                return Err(AppError::bad("A topic has no pictures."));
+            }
+        }
+        None => check_material(&req.title, &req.excerpts, &req.figures)?,
+    }
     if let Some(f) = &req.focus {
         check_len("The goal", f, 300)?;
     }
@@ -1211,10 +1225,22 @@ async fn ai_lessons(State(st): St, a: Authed, body: Bytes) -> ApiResult<LessonPl
     reserve(&st, &a.account, &ent, Meter::Lessons, 1).await?;
     let llm_req = LlmRequest {
         model: chat_model(&st, ent.plan.tier),
-        system: prompts::lessons_system(req.subject, req.language.as_deref(), req.focus.as_deref()),
+        system: match topic {
+            Some(_) => prompts::topic_lessons_system(
+                req.subject,
+                req.language.as_deref(),
+                req.focus.as_deref(),
+            ),
+            None => {
+                prompts::lessons_system(req.subject, req.language.as_deref(), req.focus.as_deref())
+            }
+        },
         messages: vec![(
             "user",
-            prompts::lessons_user(&req.title, &req.excerpts, &req.figures, lessons),
+            match topic {
+                Some(t) => prompts::topic_lessons_user(t, lessons),
+                None => prompts::lessons_user(&req.title, &req.excerpts, &req.figures, lessons),
+            },
         )],
         schema: Some(("lessons", prompts::lessons_schema())),
         max_output_tokens: 1_200 + lessons * 900,

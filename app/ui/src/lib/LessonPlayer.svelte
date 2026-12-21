@@ -1,17 +1,19 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api, errorText, MEDICAL_DISCLAIMER, MEDICAL_SHORT, mediaUrl, type ImportTarget, type Unit } from "./api";
+  import { api, errorText, isMedical, MEDICAL_DISCLAIMER, MEDICAL_SHORT, mediaUrl, type ImportTarget, type Unit } from "./api";
   import { textLang } from "./format";
   import SaveToDeck from "./SaveToDeck.svelte";
   import SideView from "./SideView.svelte";
 
   // One lesson, a screen at a time: slides to read, flashcards to flip, and questions to
-  // answer. At the end the score is saved and the lesson's cards can go to a deck.
+  // answer. At the end the score is saved with XP, and the lesson's cards go to a deck: the
+  // course's deck on its own when the lesson is part of a course, or one the learner picks.
   let {
     unit: start,
     lessonId,
+    courseId = null,
     onexit,
-  }: { unit: Unit; lessonId: string; onexit: (unit: Unit) => void } = $props();
+  }: { unit: Unit; lessonId: string; courseId?: string | null; onexit: (unit: Unit) => void } = $props();
 
   let unit = $state(untrack(() => structuredClone($state.snapshot(start)) as Unit));
   let lesson = $derived(unit.lessons.find((l) => l.id === lessonId) ?? null);
@@ -25,9 +27,18 @@
   let saving = $state(false);
   let saved = $state("");
   let error = $state("");
+  let earned = $state("");
 
   let cardCount = $derived(lesson ? lesson.steps.filter((s) => s.kind === "card").length : 0);
-  let medical = $derived(unit.subject === "medicine" || unit.subject === "science");
+  let medical = $derived(isMedical(unit.subject));
+  // Starter lessons and lessons made from a deck aren't AI-made.
+  let aiNote = $derived(
+    unit.material_id
+      ? "AI-made from your material, so check anything that looks off."
+      : unit.id.startsWith("starter-") || unit.deck_id
+        ? ""
+        : "AI-made, so check anything that looks off.",
+  );
 
   function next() {
     if (!lesson) return;
@@ -44,8 +55,14 @@
   }
   async function finish() {
     finished = true;
+    earned = "";
     try {
-      unit = await api.completeLesson(unit.id, lessonId, asked ? right / asked : null);
+      const r = await api.completeLesson(unit.id, lessonId, asked ? right / asked : null, courseId);
+      unit = r.unit;
+      const streak = r.progress.streak;
+      earned = `+${r.xp} XP · ${streak} day${streak === 1 ? "" : "s"} in a row`;
+      if (r.cards_added)
+        saved = `${r.cards_added} card${r.cards_added === 1 ? "" : "s"} added to your course deck for spaced repetition.`;
     } catch (e) {
       error = errorText(e);
     }
@@ -103,7 +120,8 @@
       {#if asked}
         <p class="score">{right} of {asked} questions right</p>
       {/if}
-      {#if cardCount && !saved}
+      {#if earned}<p class="xp" aria-live="polite">{earned}</p>{/if}
+      {#if cardCount && !saved && !courseId}
         {#if saving}
           <SaveToDeck
             label="Keep this lesson's {cardCount} card{cardCount === 1 ? '' : 's'} in"
@@ -116,9 +134,9 @@
       {/if}
       {#if saved}<p class="muted" aria-live="polite">{saved}</p>{/if}
       <div class="row">
-        <button onclick={() => ((finished = false), (index = 0), (right = 0), (asked = 0))}>Do it again</button>
+        <button onclick={() => ((finished = false), (index = 0), (right = 0), (asked = 0), (saved = ""))}>Do it again</button>
         <span class="spacer"></span>
-        <button class="primary" onclick={() => onexit(unit)}>Back to lessons</button>
+        <button class="primary" onclick={() => onexit(unit)}>{courseId ? "Back to the course" : "Back to lessons"}</button>
       </div>
     </div>
   {:else if index < 0}
@@ -128,7 +146,7 @@
         <p class="muted">You'll be able to:</p>
         <ul>{#each lesson.objectives as o (o)}<li>{o}</li>{/each}</ul>
       {/if}
-      <p class="muted small">{lesson.steps.length} steps. AI-made from your material, so check anything that looks off. {MEDICAL_SHORT}</p>
+      <p class="muted small">{lesson.steps.length} steps. {aiNote} {medical ? MEDICAL_SHORT : ""}</p>
       {#if medical}<details class="small muted"><summary>Medical disclaimer</summary><p>{MEDICAL_DISCLAIMER}</p></details>{/if}
       <div class="row"><span class="spacer"></span><button class="primary" onclick={() => (index = 0)}>Start</button></div>
     </div>
@@ -222,4 +240,5 @@
   .feedback.good { border-inline-start-color: var(--good); }
   .done { align-items: stretch; text-align: center; }
   .score { font-size: 1.3rem; font-weight: 600; }
+  .xp { font-weight: 600; color: var(--good); }
 </style>

@@ -1,0 +1,1139 @@
+[
+ {
+  "key": "premed-gen-chem",
+  "version": 1,
+  "title": "General Chemistry",
+  "description": "Atoms, ions, moles and chemical bonds. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Atoms and bonds",
+    "summary": "What atoms are made of and how they bond.",
+    "lessons": [
+     {
+      "id": "atoms",
+      "title": "Inside the atom",
+      "objectives": [
+       "Name the parts of an atom",
+       "Tell isotopes from ions"
+      ],
+      "teach": [
+       {
+        "title": "Inside the atom",
+        "body": "- The nucleus holds protons (+) and neutrons (no charge).\n- Electrons (−) surround the nucleus.\n- The number of protons decides the element."
+       }
+      ],
+      "cards": [
+       [
+        "Proton",
+        "Positively charged particle in the nucleus"
+       ],
+       [
+        "Neutron",
+        "Uncharged particle in the nucleus"
+       ],
+       [
+        "Electron",
+        "Negatively charged particle outside the nucleus"
+       ],
+       [
+        "Atomic number",
+        "The number of protons in an atom"
+       ],
+       [
+        "Isotopes",
+        "Atoms of one element with different numbers of neutrons"
+       ],
+       [
+        "Ion",
+        "An atom or molecule with a net electric charge"
+       ]
+      ]
+     },
+     {
+      "id": "moles-bonds",
+      "title": "Moles and bonds",
+      "objectives": [
+       "Use Avogadro's number",
+       "Tell ionic from covalent bonds"
+      ],
+      "teach": [
+       {
+        "title": "Counting and bonding",
+        "body": "- A mole is 6.022 × 10²³ particles.\n- Ionic bonds transfer electrons; covalent bonds share them."
+       }
+      ],
+      "cards": [
+       [
+        "Avogadro's number",
+        "6.022 × 10²³ particles per mole"
+       ],
+       [
+        "Molar mass of water (H₂O)",
+        "About 18 g/mol"
+       ],
+       [
+        "Ionic bond",
+        "Electrons transferred from one atom to another, e.g. Na⁺Cl⁻"
+       ],
+       [
+        "Covalent bond",
+        "Electrons shared between two atoms"
+       ],
+       [
+        "Electronegativity",
+        "How strongly an atom pulls shared electrons toward itself"
+       ],
+       [
+        "Most electronegative element",
+        "Fluorine"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-orgo",
+  "version": 1,
+  "title": "Organic Chemistry",
+  "description": "Functional groups, hybridization and chirality. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Structure of organic molecules",
+    "summary": "Spot functional groups and predict shape.",
+    "lessons": [
+     {
+      "id": "groups",
+      "title": "Functional groups",
+      "objectives": [
+       "Recognize common functional groups"
+      ],
+      "teach": [
+       {
+        "title": "Functional groups",
+        "body": "- A functional group is the reactive part of a molecule.\n- Molecules with the same group react in similar ways."
+       }
+      ],
+      "cards": [
+       [
+        "Alcohol",
+        "Contains a hydroxyl group, –OH"
+       ],
+       [
+        "Carboxylic acid",
+        "Contains –COOH"
+       ],
+       [
+        "Amine",
+        "Contains nitrogen bonded to carbon, e.g. –NH₂"
+       ],
+       [
+        "Ketone",
+        "C=O bonded to two carbons"
+       ],
+       [
+        "Aldehyde",
+        "C=O at the end of a chain, bonded to at least one H"
+       ],
+       [
+        "Ester",
+        "–COO– linking two carbon groups"
+       ]
+      ]
+     },
+     {
+      "id": "shape",
+      "title": "Shape and chirality",
+      "objectives": [
+       "Link hybridization to bond angles",
+       "Find chiral centers"
+      ],
+      "teach": [
+       {
+        "title": "Shape",
+        "body": "- Hybridization sets the geometry around an atom.\n- A carbon with four different groups is chiral."
+       }
+      ],
+      "cards": [
+       [
+        "sp³ carbon",
+        "Tetrahedral, about 109.5°"
+       ],
+       [
+        "sp² carbon",
+        "Trigonal planar, about 120°"
+       ],
+       [
+        "sp carbon",
+        "Linear, 180°"
+       ],
+       [
+        "Chiral center",
+        "A carbon bonded to four different groups"
+       ],
+       [
+        "Enantiomers",
+        "Non-superimposable mirror images"
+       ],
+       [
+        "Diastereomers",
+        "Stereoisomers that are not mirror images"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-bio",
+  "version": 1,
+  "title": "Biology",
+  "description": "Cells and the central dogma. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "The cell",
+    "summary": "Organelles and how genes become proteins.",
+    "lessons": [
+     {
+      "id": "organelles",
+      "title": "Organelles",
+      "objectives": [
+       "Match organelles to their jobs"
+      ],
+      "teach": [
+       {
+        "title": "The cell",
+        "body": "- Eukaryotic cells keep DNA in a nucleus.\n- Prokaryotes (bacteria, archaea) have no nucleus."
+       }
+      ],
+      "cards": [
+       [
+        "Nucleus",
+        "Holds the cell's DNA"
+       ],
+       [
+        "Mitochondrion",
+        "Makes most of the cell's ATP"
+       ],
+       [
+        "Ribosome",
+        "Builds proteins"
+       ],
+       [
+        "Rough endoplasmic reticulum",
+        "Makes proteins for membranes and secretion"
+       ],
+       [
+        "Golgi apparatus",
+        "Modifies, sorts and packages proteins"
+       ],
+       [
+        "Cell membrane",
+        "Phospholipid bilayer that controls what enters and leaves"
+       ]
+      ]
+     },
+     {
+      "id": "dogma",
+      "title": "From gene to protein",
+      "objectives": [
+       "Describe transcription and translation"
+      ],
+      "teach": [
+       {
+        "title": "The central dogma",
+        "body": "- DNA → RNA → protein.\n- Transcription makes RNA from DNA; translation makes protein from mRNA."
+       }
+      ],
+      "cards": [
+       [
+        "Transcription",
+        "Making RNA from a DNA template"
+       ],
+       [
+        "Translation",
+        "Making a protein from mRNA at the ribosome"
+       ],
+       [
+        "Codon",
+        "Three mRNA nucleotides that code for one amino acid"
+       ],
+       [
+        "Start codon",
+        "AUG"
+       ],
+       [
+        "Mitosis",
+        "Division that makes two identical daughter cells"
+       ],
+       [
+        "Meiosis",
+        "Division that makes four haploid gametes"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-biochem",
+  "version": 1,
+  "title": "Biochemistry",
+  "description": "Amino acids, enzymes and energy metabolism. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Proteins and metabolism",
+    "summary": "Enzymes, kinetics and glycolysis.",
+    "lessons": [
+     {
+      "id": "enzymes",
+      "title": "Enzymes",
+      "objectives": [
+       "Explain what enzymes do",
+       "Read Km and Vmax"
+      ],
+      "teach": [
+       {
+        "title": "Enzymes",
+        "body": "- Enzymes speed reactions by lowering activation energy.\n- They do not change ΔG or the equilibrium."
+       }
+      ],
+      "cards": [
+       [
+        "Standard amino acids",
+        "20"
+       ],
+       [
+        "Peptide bond",
+        "Links the carboxyl group of one amino acid to the amino group of the next"
+       ],
+       [
+        "Enzyme",
+        "A catalyst that lowers activation energy"
+       ],
+       [
+        "Km",
+        "Substrate concentration at half of Vmax"
+       ],
+       [
+        "Competitive inhibitor",
+        "Raises apparent Km; Vmax unchanged"
+       ],
+       [
+        "Noncompetitive inhibitor",
+        "Lowers Vmax; Km unchanged"
+       ]
+      ]
+     },
+     {
+      "id": "metabolism",
+      "title": "Energy metabolism",
+      "objectives": [
+       "Place glycolysis and the citric acid cycle in the cell"
+      ],
+      "teach": [
+       {
+        "title": "Making ATP",
+        "body": "- Glycolysis splits glucose in the cytoplasm.\n- The citric acid cycle and oxidative phosphorylation run in mitochondria."
+       }
+      ],
+      "cards": [
+       [
+        "Glycolysis",
+        "Glucose → 2 pyruvate, in the cytoplasm"
+       ],
+       [
+        "Net ATP from glycolysis",
+        "2 ATP per glucose"
+       ],
+       [
+        "Citric acid cycle",
+        "Runs in the mitochondrial matrix"
+       ],
+       [
+        "Final electron acceptor of the electron transport chain",
+        "Oxygen (O₂)"
+       ],
+       [
+        "Rate-limiting enzyme of glycolysis",
+        "Phosphofructokinase-1 (PFK-1)"
+       ],
+       [
+        "Gluconeogenesis",
+        "Making new glucose from non-carbohydrate sources"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-psych",
+  "version": 1,
+  "title": "Psychology",
+  "description": "Learning and memory. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Learning and memory",
+    "summary": "Conditioning and how memory works.",
+    "lessons": [
+     {
+      "id": "learning",
+      "title": "Conditioning",
+      "objectives": [
+       "Tell classical from operant conditioning",
+       "Name types of reinforcement"
+      ],
+      "teach": [
+       {
+        "title": "Conditioning",
+        "body": "- Classical: link two stimuli (Pavlov).\n- Operant: consequences change behavior (Skinner).\n- Reinforcement increases a behavior; punishment decreases it."
+       }
+      ],
+      "cards": [
+       [
+        "Classical conditioning",
+        "Learning to link a neutral stimulus with one that causes a response"
+       ],
+       [
+        "Operant conditioning",
+        "Learning from the consequences of a behavior"
+       ],
+       [
+        "Positive reinforcement",
+        "Adding something pleasant to increase a behavior"
+       ],
+       [
+        "Negative reinforcement",
+        "Removing something unpleasant to increase a behavior"
+       ],
+       [
+        "Positive punishment",
+        "Adding something unpleasant to decrease a behavior"
+       ],
+       [
+        "Extinction",
+        "A learned response fades when it stops being reinforced"
+       ]
+      ]
+     },
+     {
+      "id": "memory",
+      "title": "Memory",
+      "objectives": [
+       "Name the stages of memory"
+      ],
+      "teach": [
+       {
+        "title": "Memory",
+        "body": "- Sensory → short-term → long-term memory.\n- Long-term memory is explicit (facts, events) or implicit (skills)."
+       }
+      ],
+      "cards": [
+       [
+        "Sensory memory",
+        "Holds raw sensory input for under a few seconds"
+       ],
+       [
+        "Short-term memory capacity",
+        "About 7 ± 2 items"
+       ],
+       [
+        "Hippocampus",
+        "Forms new explicit long-term memories"
+       ],
+       [
+        "Explicit (declarative) memory",
+        "Facts and events you can consciously recall"
+       ],
+       [
+        "Implicit (procedural) memory",
+        "Skills and habits done without conscious recall"
+       ],
+       [
+        "Retroactive interference",
+        "New learning makes old memories harder to recall"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-socio",
+  "version": 1,
+  "title": "Sociology",
+  "description": "Theories of society and social structure. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Society",
+    "summary": "The main theories and how status works.",
+    "lessons": [
+     {
+      "id": "theories",
+      "title": "Big theories",
+      "objectives": [
+       "Name three main sociological theories"
+      ],
+      "teach": [
+       {
+        "title": "Three lenses",
+        "body": "- Functionalism: parts of society keep it stable.\n- Conflict theory: groups compete for limited resources.\n- Symbolic interactionism: meaning comes from everyday interaction."
+       }
+      ],
+      "cards": [
+       [
+        "Functionalism",
+        "Society is a system whose parts work together to stay stable"
+       ],
+       [
+        "Conflict theory",
+        "Society is shaped by competition between groups for power and resources"
+       ],
+       [
+        "Symbolic interactionism",
+        "People build meaning through symbols and everyday interaction"
+       ],
+       [
+        "Socialization",
+        "Learning the norms and values of a society"
+       ],
+       [
+        "Norms",
+        "Shared rules for how to behave"
+       ],
+       [
+        "Social constructionism",
+        "Ideas such as money or gender roles exist because people agree on them"
+       ]
+      ]
+     },
+     {
+      "id": "status",
+      "title": "Status and inequality",
+      "objectives": [
+       "Tell ascribed from achieved status"
+      ],
+      "teach": [
+       {
+        "title": "Status",
+        "body": "- Status is a position in society.\n- Stratification ranks groups by wealth, power and prestige."
+       }
+      ],
+      "cards": [
+       [
+        "Ascribed status",
+        "A status you are born with or did not choose"
+       ],
+       [
+        "Achieved status",
+        "A status you earn by your actions"
+       ],
+       [
+        "Social stratification",
+        "Ranking of groups in society by wealth, power and prestige"
+       ],
+       [
+        "Social mobility",
+        "Moving between positions in a social hierarchy"
+       ],
+       [
+        "Cultural capital",
+        "Non-financial assets like education and tastes that aid mobility (Bourdieu)"
+       ],
+       [
+        "Intergenerational mobility",
+        "Change in status between parents and children"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-critical-thinking",
+  "version": 1,
+  "title": "Critical Thinking",
+  "description": "Reading arguments closely, MCAT CARS style. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Arguments",
+    "summary": "How arguments are built and where they fail.",
+    "lessons": [
+     {
+      "id": "arguments",
+      "title": "Parts of an argument",
+      "objectives": [
+       "Find the conclusion and the premises"
+      ],
+      "teach": [
+       {
+        "title": "Arguments",
+        "body": "- A conclusion is the claim the author wants you to accept.\n- Premises are the reasons given.\n- Assumptions are unstated premises."
+       }
+      ],
+      "cards": [
+       [
+        "Conclusion",
+        "The main claim an argument tries to support"
+       ],
+       [
+        "Premise",
+        "A reason offered in support of a conclusion"
+       ],
+       [
+        "Assumption",
+        "An unstated premise the argument needs"
+       ],
+       [
+        "Inference",
+        "A conclusion drawn from evidence and reasoning"
+       ],
+       [
+        "Counterexample",
+        "A case that shows a general claim is false"
+       ],
+       [
+        "Strengthener",
+        "New information that makes a conclusion more likely"
+       ]
+      ]
+     },
+     {
+      "id": "fallacies",
+      "title": "Fallacies",
+      "objectives": [
+       "Spot common fallacies"
+      ],
+      "teach": [
+       {
+        "title": "Fallacies",
+        "body": "- A fallacy is a flaw in reasoning, even if the conclusion happens to be true."
+       }
+      ],
+      "cards": [
+       [
+        "Ad hominem",
+        "Attacking the person instead of the argument"
+       ],
+       [
+        "Straw man",
+        "Misrepresenting an argument to make it easier to attack"
+       ],
+       [
+        "False dilemma",
+        "Presenting only two options when more exist"
+       ],
+       [
+        "Post hoc",
+        "Assuming that because B followed A, A caused B"
+       ],
+       [
+        "Appeal to authority",
+        "Accepting a claim because of who said it, not the evidence"
+       ],
+       [
+        "Slippery slope",
+        "Claiming one step will inevitably lead to extreme results"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-physics",
+  "version": 1,
+  "title": "Physics",
+  "description": "Motion, forces and energy. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Mechanics",
+    "summary": "Kinematics, Newton's laws and energy.",
+    "lessons": [
+     {
+      "id": "motion",
+      "title": "Motion and forces",
+      "objectives": [
+       "Use Newton's laws"
+      ],
+      "teach": [
+       {
+        "title": "Newton's laws",
+        "body": "- 1st: an object keeps its velocity unless a net force acts.\n- 2nd: F = ma.\n- 3rd: every force has an equal and opposite force."
+       }
+      ],
+      "cards": [
+       [
+        "Newton's second law",
+        "F = ma"
+       ],
+       [
+        "Acceleration",
+        "Change in velocity divided by time"
+       ],
+       [
+        "Acceleration due to gravity near Earth",
+        "About 9.8 m/s²"
+       ],
+       [
+        "Newton's third law",
+        "Forces come in equal and opposite pairs"
+       ],
+       [
+        "Inertia",
+        "An object's resistance to a change in its motion"
+       ],
+       [
+        "Unit of force",
+        "Newton (N) = kg·m/s²"
+       ]
+      ]
+     },
+     {
+      "id": "energy",
+      "title": "Energy",
+      "objectives": [
+       "Calculate kinetic and potential energy"
+      ],
+      "teach": [
+       {
+        "title": "Energy",
+        "body": "- Energy is conserved.\n- Work moves energy into or out of a system."
+       }
+      ],
+      "cards": [
+       [
+        "Kinetic energy",
+        "KE = ½mv²"
+       ],
+       [
+        "Gravitational potential energy",
+        "PE = mgh"
+       ],
+       [
+        "Work",
+        "W = Fd cos θ"
+       ],
+       [
+        "Power",
+        "Work per unit time; unit watt (W)"
+       ],
+       [
+        "Momentum",
+        "p = mv"
+       ],
+       [
+        "Unit of energy",
+        "Joule (J) = N·m"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-precalc",
+  "version": 1,
+  "title": "Precalculus",
+  "description": "Lines, functions, logarithms and trig. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Functions",
+    "summary": "Lines, logs and the unit circle.",
+    "lessons": [
+     {
+      "id": "functions",
+      "title": "Lines and functions",
+      "objectives": [
+       "Find slope",
+       "Read a function's domain"
+      ],
+      "teach": [
+       {
+        "title": "Functions",
+        "body": "- A function gives one output for each input.\n- A line is y = mx + b: slope m, y-intercept b."
+       }
+      ],
+      "cards": [
+       [
+        "Slope between two points",
+        "(y₂ − y₁) / (x₂ − x₁)"
+       ],
+       [
+        "Slope-intercept form",
+        "y = mx + b"
+       ],
+       [
+        "Domain",
+        "All the inputs a function accepts"
+       ],
+       [
+        "Range",
+        "All the outputs a function can give"
+       ],
+       [
+        "Even function",
+        "f(−x) = f(x), symmetric about the y-axis"
+       ],
+       [
+        "Odd function",
+        "f(−x) = −f(x), symmetric about the origin"
+       ]
+      ]
+     },
+     {
+      "id": "logs-trig",
+      "title": "Logs and trig",
+      "objectives": [
+       "Use log rules",
+       "Recall key trig values"
+      ],
+      "teach": [
+       {
+        "title": "Logs and trig",
+        "body": "- log_b(x) asks: b to what power gives x?\n- On the unit circle, x = cos θ and y = sin θ."
+       }
+      ],
+      "cards": [
+       [
+        "log(xy)",
+        "log x + log y"
+       ],
+       [
+        "log₁₀(1000)",
+        "3"
+       ],
+       [
+        "ln(eˣ)",
+        "x"
+       ],
+       [
+        "sin²θ + cos²θ",
+        "1"
+       ],
+       [
+        "sin 30°",
+        "1/2"
+       ],
+       [
+        "cos 0°",
+        "1"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-calculus",
+  "version": 1,
+  "title": "Calculus",
+  "description": "Derivatives and integrals. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Derivatives and integrals",
+    "summary": "Core rules of differentiation and integration.",
+    "lessons": [
+     {
+      "id": "derivatives",
+      "title": "Derivatives",
+      "objectives": [
+       "Use the power, product and chain rules"
+      ],
+      "teach": [
+       {
+        "title": "Derivatives",
+        "body": "- A derivative is an instantaneous rate of change: the slope of the tangent line."
+       }
+      ],
+      "cards": [
+       [
+        "d/dx xⁿ",
+        "n·xⁿ⁻¹"
+       ],
+       [
+        "d/dx sin x",
+        "cos x"
+       ],
+       [
+        "d/dx eˣ",
+        "eˣ"
+       ],
+       [
+        "d/dx ln x",
+        "1/x"
+       ],
+       [
+        "Product rule",
+        "(fg)′ = f′g + fg′"
+       ],
+       [
+        "Chain rule",
+        "d/dx f(g(x)) = f′(g(x))·g′(x)"
+       ]
+      ]
+     },
+     {
+      "id": "integrals",
+      "title": "Integrals",
+      "objectives": [
+       "Integrate simple functions"
+      ],
+      "teach": [
+       {
+        "title": "Integrals",
+        "body": "- An integral adds up tiny pieces: a definite integral is the signed area under a curve.\n- Integration undoes differentiation."
+       }
+      ],
+      "cards": [
+       [
+        "∫ xⁿ dx (n ≠ −1)",
+        "xⁿ⁺¹/(n + 1) + C"
+       ],
+       [
+        "∫ 1/x dx",
+        "ln|x| + C"
+       ],
+       [
+        "∫ cos x dx",
+        "sin x + C"
+       ],
+       [
+        "∫ eˣ dx",
+        "eˣ + C"
+       ],
+       [
+        "Fundamental theorem of calculus",
+        "∫ from a to b of f′(x) dx = f(b) − f(a)"
+       ],
+       [
+        "Definite integral",
+        "Signed area under a curve between two limits"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-stats",
+  "version": 1,
+  "title": "Statistics",
+  "description": "Describing data and testing hypotheses. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Data and inference",
+    "summary": "Center, spread and significance.",
+    "lessons": [
+     {
+      "id": "describe",
+      "title": "Describing data",
+      "objectives": [
+       "Find center and spread"
+      ],
+      "teach": [
+       {
+        "title": "Center and spread",
+        "body": "- Mean, median and mode describe the center.\n- Standard deviation describes the spread."
+       }
+      ],
+      "cards": [
+       [
+        "Mean",
+        "The sum of the values divided by how many there are"
+       ],
+       [
+        "Median",
+        "The middle value when the data are in order"
+       ],
+       [
+        "Mode",
+        "The most frequent value"
+       ],
+       [
+        "Standard deviation",
+        "A measure of how spread out values are around the mean"
+       ],
+       [
+        "Share of a normal distribution within 1 SD of the mean",
+        "About 68%"
+       ],
+       [
+        "Share of a normal distribution within 2 SD of the mean",
+        "About 95%"
+       ]
+      ]
+     },
+     {
+      "id": "inference",
+      "title": "Hypothesis tests",
+      "objectives": [
+       "Read a p-value",
+       "Tell type I from type II errors"
+      ],
+      "teach": [
+       {
+        "title": "Hypothesis tests",
+        "body": "- The null hypothesis says there is no effect.\n- A small p-value is evidence against the null."
+       }
+      ],
+      "cards": [
+       [
+        "Null hypothesis",
+        "The claim of no effect or no difference"
+       ],
+       [
+        "p-value",
+        "The probability of data at least this extreme if the null hypothesis is true"
+       ],
+       [
+        "Type I error",
+        "Rejecting a true null hypothesis (false positive)"
+       ],
+       [
+        "Type II error",
+        "Failing to reject a false null hypothesis (false negative)"
+       ],
+       [
+        "Statistical power",
+        "The probability of rejecting a false null hypothesis"
+       ],
+       [
+        "Common significance level",
+        "α = 0.05"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "key": "premed-anatomy",
+  "version": 1,
+  "title": "Anatomy & Physiology",
+  "description": "The heart and the nervous system. Premed starter.",
+  "subject": "science",
+  "units": [
+   {
+    "id": "u1",
+    "title": "Heart and nerves",
+    "summary": "Blood flow through the heart and how neurons signal.",
+    "lessons": [
+     {
+      "id": "heart",
+      "title": "The heart",
+      "objectives": [
+       "Trace blood through the heart"
+      ],
+      "teach": [
+       {
+        "title": "The heart",
+        "body": "- Four chambers: two atria on top, two ventricles below.\n- The right side pumps to the lungs; the left side to the body."
+       }
+      ],
+      "cards": [
+       [
+        "Number of chambers in the human heart",
+        "4"
+       ],
+       [
+        "Right ventricle",
+        "Pumps blood to the lungs"
+       ],
+       [
+        "Left ventricle",
+        "Pumps blood to the body"
+       ],
+       [
+        "Sinoatrial (SA) node",
+        "The heart's natural pacemaker"
+       ],
+       [
+        "Arteries",
+        "Carry blood away from the heart"
+       ],
+       [
+        "Veins",
+        "Carry blood toward the heart"
+       ]
+      ]
+     },
+     {
+      "id": "nerves",
+      "title": "Neurons",
+      "objectives": [
+       "Name parts of a neuron",
+       "Describe an action potential"
+      ],
+      "teach": [
+       {
+        "title": "Neurons",
+        "body": "- Dendrites receive signals; the axon sends them on.\n- An action potential is a brief reversal of membrane voltage."
+       }
+      ],
+      "cards": [
+       [
+        "Dendrites",
+        "Receive signals from other neurons"
+       ],
+       [
+        "Axon",
+        "Carries signals away from the cell body"
+       ],
+       [
+        "Resting membrane potential of a neuron",
+        "About −70 mV"
+       ],
+       [
+        "Depolarization",
+        "Na⁺ flows into the cell"
+       ],
+       [
+        "Myelin",
+        "Insulates axons and speeds conduction"
+       ],
+       [
+        "Synapse",
+        "Junction where a neuron passes a signal on, usually with a neurotransmitter"
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]
